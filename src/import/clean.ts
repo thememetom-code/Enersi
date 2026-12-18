@@ -1,6 +1,6 @@
 import { eq, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { cashAccounts, categories, companies, items, legacyChanges, legacyUsers, partners, projects, unitIssues, warehouses } from "@/db/schema";
+import { cashAccounts, categories, companies, items, legacyChanges, legacyUsers, partnerDuplicates, partners, projects, unitIssues, warehouses } from "@/db/schema";
 import { findDuplicates } from "@/domain/partners";
 import { FIELDS, ORG_TO_COMPANY, TYPE_KEYS, pick, pickText, unitCode } from "./shape";
 
@@ -38,7 +38,7 @@ async function sync(
   tx: Tx, table: SyncTable, rows: LegacyRow[], map: (row: LegacyRow) => Record<string, unknown> | null,
 ): Promise<{ added: number; updated: number; archived: number; skipped: number }> {
   // Drizzle can't type an update over a union of tables; the shapes are checked by the database.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   const t = table as any;
   const existing = new Map(
     ((await tx.select({ id: t.id, legacyId: t.legacyId, archivedAt: t.archivedAt }).from(t).where(isNotNull(t.legacyId))) as { id: string; legacyId: string; archivedAt: Date | null }[])
@@ -133,8 +133,9 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
       phone: pickText(r.data, FIELDS.phone), address: pickText(r.data, FIELDS.address),
     };
   });
-  const dup = await findDuplicates(tx);
-  stats.new_duplicate_pairs = dup;
+  stats.new_duplicate_pairs = await findDuplicates(tx);
+  const open = await tx.select({ n: sql<number>`count(*)::int` }).from(partnerDuplicates).where(eq(partnerDuplicates.status, "open"));
+  if (open[0]!.n > 0) findings.push({ kind: "duplicate_partner", subject: "partners", ok: false, actual: String(open[0]!.n) });
 
   // Catalog: categories, then items with their base unit. Unknown units are reported, not guessed.
   stats.categories = await sync(tx, categories, await rowsOf("categories"), (r) => {

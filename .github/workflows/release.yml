@@ -1,0 +1,74 @@
+name: release
+# Once a day after work hours (20:30 Tashkent), or by hand. Never from one PC.
+# Staging first; live needs approval on the "live" environment in GitHub.
+on:
+  schedule:
+    - cron: "30 15 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Roll back: deploy this earlier image tag instead of building"
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "tag=${{ inputs.image_tag || github.sha }}" >> "$GITHUB_OUTPUT"
+      - if: ${{ !inputs.image_tag }}
+        uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - if: ${{ !inputs.image_tag }}
+        run: |
+          docker build -t "$IMAGE:${{ github.sha }}" .
+          docker push "$IMAGE:${{ github.sha }}"
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Migrate and restart on staging
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          script: |
+            cd /srv/enersi
+            sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${{ env.IMAGE }}:${{ needs.build.outputs.tag }}|" .env
+            docker compose pull app migrate
+            docker compose run --rm migrate
+            docker compose up -d app
+            curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:3000/sign-in > /dev/null
+
+  deploy-live:
+    needs: [build, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: live
+    steps:
+      - name: Migrate and restart on live
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.LIVE_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          script: |
+            cd /srv/enersi
+            grep '^APP_IMAGE=' .env > .previous-image
+            sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${{ env.IMAGE }}:${{ needs.build.outputs.tag }}|" .env
+            docker compose pull app migrate
+            docker compose run --rm migrate
+            docker compose up -d app
+            curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:3000/sign-in > /dev/null

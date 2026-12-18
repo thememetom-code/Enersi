@@ -39,7 +39,7 @@ export async function runChecks(tx: Tx, loaded: LoadedType[]): Promise<Finding[]
     const t = types[list_];
     if (!t) continue;
     const src = (await tx.execute(sql`select count(*)::int as n from legacy.${sql.identifier(t.table)} where removed_in_run is null`)).rows[0] as { n: number };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const tt = table as any;
     const [dst] = await tx.select({ n: sql<number>`count(*)::int` }).from(tt).where(sql`${isNotNull(tt.legacyId)} and ${tt.archivedAt} is null`);
     out.push({ kind: "core_count", subject: name, ok: src.n === dst!.n, expected: String(src.n), actual: String(dst!.n) });

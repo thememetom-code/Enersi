@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Theme colours come from src/lib/themes.ts as CSS variables on <body>. Status colours are fixed. */
+@theme inline {
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-ring: var(--ring);
+  --color-page: var(--bg);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-strong: var(--sidebar-strong);
+  --color-ink: #101828;
+  --color-ink-2: #475467;
+  --color-muted: #5D6B82;
+  --color-line: #E4E7EC;
+  --color-line-soft: #EEF0F3;
+  --color-field: #D0D5DD;
+  --color-label: #344054;
+  --color-head: #F9FAFB;
+  --color-ok: #067647;
+  --color-ok-soft: #ECFDF3;
+  --color-ok-line: #ABEFC6;
+  --color-warn: #B54708;
+  --color-warn-soft: #FFFAEB;
+  --color-warn-line: #FEDF89;
+  --color-bad: #B42318;
+  --color-bad-soft: #FEF3F2;
+  --color-bad-line: #FDA29B;
+  --color-neutral-soft: #F2F4F7;
+}
+
+:root {
+  --sidebar: #0B1B33; --sidebar-hover: #13284A; --sidebar-border: #22385C; --sidebar-text: #C7D0DD; --sidebar-muted: #8FA0B8; --sidebar-strong: #fff;
+  --primary: #1F4ED8; --primary-hover: #1639A8; --primary-soft: #EFF4FF; --ring: #D1E0FF; --bg: #F4F6F9; --brand: #F5B700; --brand-ink: #0B1B33;
+}
+
+body { margin: 0; background: var(--bg); color: #101828; font-family: var(--font-sans); }
+a { color: var(--primary); text-decoration: none; }
+a:hover { color: var(--primary-hover); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* One table style everywhere (design: "ЖАДВАЛ"). */
+.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.t th { text-align: left; font-weight: 600; color: #5D6B82; font-size: 12px; padding: 10px 16px; border-bottom: 1px solid #E4E7EC; background: #F9FAFB; white-space: nowrap; }
+.t td, .t tbody th { padding: 12px 16px; border-bottom: 1px solid #EEF0F3; color: #101828; vertical-align: middle; text-align: left; }
+.t tbody th { font-weight: 600; background: transparent; white-space: normal; font-size: 13px; color: #101828; }
+.t tbody tr:last-child td, .t tbody tr:last-child th { border-bottom: 0; }
+
+.field { height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #D0D5DD; border-radius: 10px; font: inherit; font-size: 14px; color: #101828; background: #fff; width: 100%; }
+textarea.field { height: auto; min-height: 80px; padding: 10px 12px; }
+.field:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.field[aria-invalid="true"] { border-color: #FDA29B; box-shadow: 0 0 0 3px #FEE4E2; }
+
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

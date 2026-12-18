@@ -1,0 +1,43 @@
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: enersi, POSTGRES_PASSWORD: enersi, POSTGRES_DB: enersi }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U enersi" --health-interval 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://enersi:enersi@localhost:5432/enersi
+      TEST_ADMIN_DATABASE_URL: postgres://enersi:enersi@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Type check
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Database changes, dry run (schema and scripts agree; scripts apply cleanly to an empty database)
+        run: |
+          pnpm db:check
+          pnpm db:migrate
+          pnpm exec drizzle-kit generate --name ci_drift_check | tee drift.txt
+          grep -q "No schema changes" drift.txt
+      - name: Tests (rules, roles, sign-in, nightly copy)
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Browser test (sign-in)
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e --trace off
+        env: { CI: "1" }

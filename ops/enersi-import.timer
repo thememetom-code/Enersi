@@ -1,0 +1,9 @@
+[Unit]
+Description=ENERSI nightly copy at 02:00 Tashkent
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 Asia/Tashkent
+Persistent=true
+
+[Install]
+WantedBy=timers.target

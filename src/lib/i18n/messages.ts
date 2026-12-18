@@ -6,6 +6,7 @@ export const messages = {
   "app.name": "ENERSI",
   "app.tagline": "Бошқарув тизими",
 
+  "nav.home": "Бош саҳифа",
   "nav.companies": "Компаниялар ва инвесторлар",
   "nav.partners": "Ҳамкорлар",
   "nav.catalog": "Каталог",
@@ -128,6 +129,7 @@ export const messages = {
 
   "companies.title": "Компаниялар ва инвесторлар",
   "companies.subtitle": "Ҳар бир компания ва эгасининг шахсий иши ўз ҳисоб дафтарига эга. Ўзгаришлар тарихи сақланади.",
+  "companies.list": "Компаниялар",
   "companies.new": "Янги компания",
   "companies.code": "Қисқа код",
   "companies.kind": "Тури",

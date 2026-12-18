@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type Db, withActor } from "@/db/client";
-import { companies, roles, userCompanyRoles, users } from "@/db/schema";
+import { companies, legacyUsers, permissions, roles, signInEvents, userCompanyRoles, users } from "@/db/schema";
 import { UserError } from "./errors";
 import { normalizeEmail, normalizePhone } from "./identifiers";
 import { MIN_PASSWORD_LENGTH, hashPassword, verifyPassword } from "./auth/password";
@@ -116,4 +116,52 @@ export async function listUsers(db: Db) {
     .innerJoin(roles, eq(roles.id, userCompanyRoles.roleId))
     .where(isNull(userCompanyRoles.archivedAt));
   return list.map((u) => ({ ...u, grants: grants.filter((g) => g.userId === u.id) }));
+}
+
+// ---------------------------------------------------------------- permissions (owner edits)
+
+export type RightsRow = { area: string; view: boolean; create: boolean; approve: boolean; changeApproved: boolean };
+
+export async function listRolesWithPermissions(db: Db) {
+  const rs = await db.select().from(roles).where(isNull(roles.archivedAt)).orderBy(asc(roles.name));
+  const ps = await db.select().from(permissions).where(isNull(permissions.archivedAt));
+  return rs.map((r) => ({ ...r, permissions: ps.filter((p) => p.roleId === r.id) }));
+}
+
+/** Replace one role's rights. Anything beyond "view" implies "view". The owner role always keeps full rights on users. */
+export async function setRolePermissions(db: Db, actorId: string, roleId: string, rows: RightsRow[]) {
+  const [role] = await db.select().from(roles).where(eq(roles.id, roleId));
+  if (!role) throw new UserError("error.not_found");
+  if (role.code === "owner") {
+    const u = rows.find((r) => r.area === "users");
+    if (!u || !u.view || !u.create) throw new UserError("error.own_owner_role");
+  }
+  await withActor(db, { userId: actorId }, async (tx) => {
+    const current = await tx.select().from(permissions).where(and(eq(permissions.roleId, roleId), isNull(permissions.archivedAt)));
+    for (const r of rows) {
+      const view = r.view || r.create || r.approve || r.changeApproved;
+      const values = { canView: view, canCreate: r.create, canApprove: r.approve, canChangeApproved: r.changeApproved };
+      const cur = current.find((p) => p.area === r.area);
+      if (cur) {
+        if (cur.canView !== values.canView || cur.canCreate !== values.canCreate || cur.canApprove !== values.canApprove || cur.canChangeApproved !== values.canChangeApproved) {
+          await tx.update(permissions).set(values).where(eq(permissions.id, cur.id));
+        }
+      } else if (view) {
+        await tx.insert(permissions).values({ roleId, area: r.area, ...values });
+      }
+    }
+  });
+}
+
+export async function getUser(db: Db, id: string) {
+  const [u] = await db.select().from(users).where(eq(users.id, id));
+  return u ?? null;
+}
+
+export async function listLegacyUsers(db: Db) {
+  return db.select().from(legacyUsers).orderBy(asc(legacyUsers.name));
+}
+
+export async function recentSignIns(db: Db, userId: string, limit = 20) {
+  return db.select().from(signInEvents).where(eq(signInEvents.userId, userId)).orderBy(desc(signInEvents.at)).limit(limit);
 }

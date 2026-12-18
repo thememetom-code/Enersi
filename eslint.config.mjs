@@ -1,6 +1,8 @@
 import next from "eslint-config-next";
 
-export default [
+const config = [
   { ignores: [".next/**", "node_modules/**", "drizzle/**", "data/**", "playwright-report/**"] },
   ...next,
 ];
+
+export default config;
