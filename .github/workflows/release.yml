@@ -52,6 +52,8 @@ jobs:
             docker compose run --rm migrate
             docker compose up -d app
             curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:3000/sign-in > /dev/null
+      - name: Check staging from outside
+        run: curl -fsS --retry 10 --retry-delay 3 "https://${{ vars.STAGING_DOMAIN }}/sign-in" > /dev/null
 
   deploy-live:
     needs: [build, deploy-staging]
@@ -72,3 +74,5 @@ jobs:
             docker compose run --rm migrate
             docker compose up -d app
             curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:3000/sign-in > /dev/null
+      - name: Check new.en-ersi.uz from outside
+        run: curl -fsS --retry 10 --retry-delay 3 "https://${{ vars.LIVE_DOMAIN || 'new.en-ersi.uz' }}/sign-in" > /dev/null

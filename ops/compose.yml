@@ -38,10 +38,26 @@ services:
       ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}
       ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      APP_URL: https://${APP_DOMAIN:?}
+    # Reached only through Caddy; 127.0.0.1 for checks on the server itself.
     ports: ["127.0.0.1:3000:3000"]
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
+
+  # HTTPS for APP_DOMAIN (new.en-ersi.uz on live), certificates from Let's Encrypt.
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
 
   # Run by the host's systemd timer at 02:00 Tashkent (ops/enersi-import.timer).
   import:
@@ -52,6 +68,7 @@ services:
     environment:
       DATABASE_URL: postgres://enersi_app:${APP_DB_PASSWORD}@db:5432/enersi
       IMPORT_DATA_DIR: /data/imports
+      APP_URL: https://${APP_DOMAIN:?}
       ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}
       ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
@@ -61,3 +78,5 @@ services:
 
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:

@@ -4,12 +4,23 @@
 
 Both staging and live run on their own Contabo servers (German region), apart from the old app's server.
 
+| | Address | DNS |
+| --- | --- | --- |
+| Live | **https://new.en-ersi.uz** | A record exists; must point at the live server's IP before the first start |
+| Staging | https://staging.new.en-ersi.uz (suggested) | not created yet |
+| Old app | app.en-ersi.uz | untouched |
+
+Each server's `APP_DOMAIN` decides the HTTPS certificate, the links in alerts and the morning report, and the name in
+people's authenticator app ("ENERSI" on live, "ENERSI (staging.new.en-ersi.uz)" on staging, so the two never get mixed up).
+
 ## One-time setup per server
 
 1. Install Docker. Create `/srv/enersi`, copy `compose.yml`, `init-roles.sh`, `nightly.sh`, `fetch-legacy.sh`, `backup.sh` there.
 2. Write `/srv/enersi/.env`:
    ```
    APP_IMAGE=ghcr.io/<owner>/<repo>:<tag>
+   APP_DOMAIN=new.en-ersi.uz    # staging: its own name
+   ACME_EMAIL=...               # Let's Encrypt expiry notices
    DB_OWNER_PASSWORD=...        # migrations only
    APP_DB_PASSWORD=...          # the app's own role: cannot change tables or history
    ALERT_TELEGRAM_BOT_TOKEN=... # error alerts and the morning report
@@ -20,7 +31,8 @@ Both staging and live run on their own Contabo servers (German region), apart fr
    ```
 3. `docker compose up -d` (runs migrations first), then create the first owner:
    `docker compose run --rm --entrypoint node migrate node_modules/tsx/dist/cli.mjs scripts/create-user.ts --name "..." --email ... --role owner`
-4. Put a reverse proxy with HTTPS in front of `127.0.0.1:3000` (Caddy is simplest).
+4. HTTPS comes from the `proxy` service (Caddy, `Caddyfile`): open ports 80 and 443 in the firewall and keep everything
+   else closed except SSH. The certificate is issued on first start, so the DNS record must already point at this server.
 5. Install `enersi-import.service` / `.timer` into `/etc/systemd/system`, `systemctl enable --now enersi-import.timer`.
 6. Cron for backups: `15 3 * * * /srv/enersi/backup.sh`; on the backup server: `0 5 * * * prune-remote.sh`.
 
@@ -38,4 +50,6 @@ Once a month run `restore-to-staging.sh` on **staging** and write the time it to
 ## Releases
 
 GitHub Actions `release` builds the image, deploys to staging, then to live after approval on the `live` environment.
+After each deploy the workflow opens `/sign-in` on the real address; set the GitHub variables
+`STAGING_DOMAIN` and `LIVE_DOMAIN` (defaults to new.en-ersi.uz).
 Roll back: run `release` by hand with an earlier `image_tag`. Database scripts only add, so an older app runs on a newer database.

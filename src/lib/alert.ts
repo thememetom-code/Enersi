@@ -3,8 +3,10 @@
  * and/or a webhook (ALERT_WEBHOOK_URL, e.g. an email relay). Without either, alerts go to the log.
  * An alert never throws: a broken alert channel must not hide the original error.
  */
+import { appLabel } from "./app-url";
+
 export async function sendAlert(title: string, body: string): Promise<boolean> {
-  const text = `ENERSI: ${title}\n\n${body}`.slice(0, 3900);
+  const text = `${appLabel()}: ${title}\n\n${body}`.slice(0, 3900);
   let sent = false;
   const token = process.env.ALERT_TELEGRAM_BOT_TOKEN;
   const chat = process.env.ALERT_TELEGRAM_CHAT_ID;

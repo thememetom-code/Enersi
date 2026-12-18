@@ -1,6 +1,6 @@
 # ENERSI
 
-The new ENERSI, built beside the old app (app.en-ersi.uz) and taking over one area at a time.
+The new ENERSI at **https://new.en-ersi.uz**, built beside the old app (app.en-ersi.uz) and taking over one area at a time.
 This is **phase 0: Foundation** — database, logins and roles, companies and investors, partners, catalog,
 change history and the nightly copy of the old app's data. Nobody enters money or stock here yet.
 

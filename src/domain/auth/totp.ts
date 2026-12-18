@@ -1,4 +1,5 @@
 import { authenticator } from "otplib";
+import { appLabel } from "@/lib/app-url";
 
 authenticator.options = { step: 30, window: 1, digits: 6 };
 
@@ -7,7 +8,7 @@ export function newTotpSecret(): string {
 }
 
 export function totpUri(secret: string, account: string): string {
-  return authenticator.keyuri(account, "ENERSI", secret);
+  return authenticator.keyuri(account, appLabel(), secret);
 }
 
 /**

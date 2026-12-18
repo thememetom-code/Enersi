@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { type Db, withActor } from "@/db/client";
 import { importFindings, importRuns } from "@/db/schema";
 import { sendAlert } from "@/lib/alert";
+import { link } from "@/lib/app-url";
 import { todayTashkent } from "@/lib/format";
 import { cleanIntoCore, type Finding } from "./clean";
 import { runChecks } from "./checks";
@@ -64,8 +65,8 @@ export async function runNightlyImport(db: Db, opts: { sourceFile: string; dataD
       const lines = problems
         ? findings.filter((f) => !f.ok).slice(0, 15).map((f) => `• ${f.kind}: ${f.subject}${f.expected || f.actual ? ` (${f.expected ?? "—"} / ${f.actual ?? "—"})` : ""}`)
         : ["Ҳамма текширувлар мос келди."];
-      const more = problems > 15 ? `\n…ва яна ${problems - 15} та. Тўлиқ рўйхат: «Тунги нусха ҳисоботи» саҳифасида.` : "";
-      const ok = await sendAlert(problems ? `тунги нусха: ${problems} та фарқ` : "тунги нусха: ҳаммаси мос", lines.join("\n") + more);
+      const more = problems > 15 ? `\n…ва яна ${problems - 15} та. ` : "";
+      const ok = await sendAlert(problems ? `тунги нусха: ${problems} та фарқ` : "тунги нусха: ҳаммаси мос", lines.join("\n") + more + `\n\nТўлиқ ҳисобот: ${link(`/imports/${runId}`)}`);
       await db.update(importRuns).set({ alertSent: ok }).where(eq(importRuns.id, runId));
     }
     return { runId, status, findings: findings.length, problems };
@@ -73,7 +74,7 @@ export async function runNightlyImport(db: Db, opts: { sourceFile: string; dataD
     const error = e instanceof Error ? `${e.message}${(e as { cause?: Error }).cause ? ` (${(e as { cause?: Error }).cause!.message})` : ""}` : String(e);
     await db.update(importRuns).set({ status: "failed", finishedAt: new Date(), error: error.slice(0, 4000) }).where(eq(importRuns.id, runId));
     if (opts.alert !== false) {
-      const ok = await sendAlert("тунги нусха бажарилмади", `Янги илова охирги яхши нусхада қолди.\n\n${error}`);
+      const ok = await sendAlert("тунги нусха бажарилмади", `Янги илова охирги яхши нусхада қолди.\n\n${error}\n\n${link(`/imports/${runId}`)}`);
       await db.update(importRuns).set({ alertSent: ok }).where(eq(importRuns.id, runId));
     }
     return { runId, status: "failed", findings: 0, problems: 0, error };
