@@ -1,0 +1,58 @@
+{
+  "_note": "INVENTED sample in the shape src/import/shape.ts assumes. Not real data. Replace the assumptions once a real copy of storage.json is available.",
+  "organizations": [
+    { "id": "enersi", "name": "Enersi" },
+    { "id": "metal-pro", "name": "Metal Flow" },
+    { "id": "personal", "name": "Shaxsiy" }
+  ],
+  "users": [
+    { "id": "u1", "name": "Жасур Раҳимов", "login": "admin", "role": "owner" },
+    { "id": "u2", "name": "Дилноза Каримова", "login": "kassa", "role": "cashier" },
+    { "id": "u3", "name": "Жасур Раҳимов", "login": "kassa2", "role": "cashier" }
+  ],
+  "partners": [
+    { "id": "p1", "name": "«Кабел Олами» МЧЖ", "inn": "301111111", "type": "supplier" },
+    { "id": "p2", "name": "Kabel Olami MCHJ", "inn": "301111111", "type": "supplier" },
+    { "id": "p3", "name": "«Нур Электр» МЧЖ", "inn": "302222222", "type": "customer" },
+    { "id": "p4", "name": "Темир Профиль", "inn": "30333", "type": "supplier" }
+  ],
+  "categories": [
+    { "id": "c1", "name": "Металл" },
+    { "id": "c2", "name": "Кабел" }
+  ],
+  "products": [
+    { "id": "i1", "name": "Пўлат лист 2 мм", "unit": "кг", "categoryId": "c1", "quantity": 6300 },
+    { "id": "i2", "name": "Кабел ВВГ 3x2.5", "unit": "м", "categoryId": "c2", "quantity": -15 },
+    { "id": "i3", "name": "Изолятор", "unit": "бочка", "categoryId": "c9", "quantity": 4 }
+  ],
+  "warehouses": [
+    { "id": "w1", "name": "Асосий омбор", "organizationId": "enersi" },
+    { "id": "w2", "name": "Цех омбори", "organizationId": "metal-pro" }
+  ],
+  "projects": [
+    { "id": "pr1", "name": "Ohangaron", "organizationId": "personal", "status": "active" },
+    { "id": "pr2", "name": "Ko'k Terak sexi", "organizationId": "metal-pro", "status": "active" },
+    { "id": "pr3", "name": "Noma'lum", "organizationId": "mystery-org", "status": "draft" }
+  ],
+  "accounts": [
+    { "id": "a1", "name": "Асосий касса", "organizationId": "enersi", "type": "cash", "openingBalance": 1000000, "balance": 2850000 },
+    { "id": "a2", "name": "Банк", "organizationId": "metal-pro", "type": "bank", "balance": 5000000 },
+    { "id": "a3", "name": "Таъсисчи кассаси", "ownership": "founder", "type": "cash" }
+  ],
+  "transactions": [
+    { "id": "t1", "accountId": "a1", "type": "income", "amount": 2400000, "date": "2026-12-17" },
+    { "id": "t2", "accountId": "a1", "type": "expense", "amount": "550 000", "date": "2026-12-17", "partnerId": "p1" },
+    { "id": "t3", "accountId": "a2", "type": "income", "amount": 5150000, "date": "2026-12-17" }
+  ],
+  "purchases": [
+    { "id": "h1", "partnerId": "p1", "amount": 1500000, "items": [{ "productId": "i1", "unit": "т", "quantity": 6.3 }] },
+    { "id": "h2", "partnerId": "p4", "amount": 800000, "items": [{ "productId": "i1", "unit": "лист", "quantity": 12 }, { "productId": "i404", "unit": "кг", "quantity": 1 }] }
+  ],
+  "auditLog": [
+    { "id": "l1", "timestamp": "2026-12-03T10:15:00Z", "userId": "u2", "entity": "transactions", "entityId": "t2", "action": "update", "description": "amount 1 900 000 → 550 000" }
+  ],
+  "attendance": [
+    { "id": "d1", "employeeId": "e1", "date": "2026-12-17", "hours": 8 },
+    { "employeeId": "e2", "date": "2026-12-17", "hours": 8 }
+  ]
+}

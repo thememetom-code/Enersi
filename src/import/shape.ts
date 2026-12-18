@@ -1,0 +1,114 @@
+/**
+ * EVERY ASSUMPTION ABOUT THE OLD APP'S storage.json LIVES HERE.
+ *
+ * Known (from the rebuild plan and the old app's live data, Dec 5 2026):
+ *  - one JSON file; each top-level key is one data type (37 of them), mostly arrays of records;
+ *  - Metal Flow's organisation key is "metal-pro".
+ * Inferred, to confirm against a real copy of the file before the first nightly run:
+ *  - the key names below, the field names below, and the organisation keys "enersi" and "personal".
+ * Each list gives candidates in order; the first one present wins. Anything not found is reported, never guessed.
+ */
+
+export const TYPE_KEYS = {
+  organisations: ["organizations", "organisations", "orgs", "companies"],
+  users: ["users"],
+  partners: ["partners", "counterparties", "contragents", "kontragents"],
+  categories: ["categories", "productCategories", "catalogCategories", "materialCategories"],
+  items: ["products", "items", "catalog", "materials", "nomenclature"],
+  warehouses: ["warehouses", "stores"],
+  projects: ["projects"],
+  accounts: ["accounts", "cashAccounts", "cashboxes", "kassas"],
+  transactions: ["transactions", "cashTransactions"],
+  purchases: ["purchases"],
+  audit: ["auditLog", "audit", "auditLogs", "history", "changeLog"],
+} as const;
+
+export const FIELDS = {
+  id: ["id", "_id", "uuid"],
+  name: ["name", "title", "fullName", "full_name", "nomi"],
+  org: ["organizationId", "orgId", "organisationId", "organization", "org", "companyId"],
+  taxId: ["inn", "stir", "tin", "taxId", "tax_id"],
+  phone: ["phone", "phoneNumber", "tel"],
+  address: ["address", "manzil"],
+  partnerKind: ["type", "kind", "partnerType"],
+  login: ["login", "username", "email"],
+  role: ["role", "roles"],
+  unit: ["unit", "unitName", "measure", "uom"],
+  sku: ["code", "sku", "article"],
+  categoryRef: ["categoryId", "category"],
+  itemRef: ["productId", "itemId", "materialId"],
+  warehouseRef: ["warehouseId", "storeId"],
+  accountRef: ["accountId", "cashAccountId", "kassaId"],
+  partnerRef: ["partnerId", "supplierId", "customerId", "counterpartyId"],
+  amount: ["amount", "sum", "total"],
+  direction: ["type", "direction", "kind"],
+  accountBalance: ["balance", "currentBalance"],
+  openingBalance: ["openingBalance", "initialBalance"],
+  accountKind: ["type", "kind", "accountType"],
+  ownership: ["ownership", "owner", "scope"],
+  stockQty: ["quantity", "openingQuantity", "stock", "qty"],
+  status: ["status"],
+  at: ["createdAt", "timestamp", "date", "at", "time"],
+  userRef: ["userId", "user", "createdBy", "by"],
+  entity: ["entity", "collection", "type", "model"],
+  recordRef: ["entityId", "recordId", "targetId", "docId"],
+  action: ["action", "operation", "op"],
+  summary: ["description", "message", "details", "changes"],
+} as const;
+
+/** Old organisation key → new company code. Only "metal-pro" is confirmed. */
+export const ORG_TO_COMPANY: Record<string, string> = { enersi: "enersi", "metal-pro": "metal-flow", personal: "owner" };
+
+/** Words for incoming / outgoing money in transaction `direction` fields. */
+export const INCOMING = ["income", "in", "kirim", "кирим", "receipt", "deposit"];
+export const OUTGOING = ["expense", "out", "chiqim", "чиқим", "payment", "withdrawal"];
+
+/** Unit spellings seen in Uzbek/Russian data → unit codes in core.units. */
+export const UNIT_WORDS: Record<string, string> = {
+  kg: "kg", кг: "kg", kilogramm: "kg", килограмм: "kg",
+  t: "t", т: "t", tn: "t", тн: "t", tonna: "t", тонна: "t", ton: "t",
+  g: "g", г: "g", gramm: "g", грамм: "g",
+  dona: "pcs", дона: "pcs", шт: "pcs", "шт.": "pcs", pcs: "pcs", ta: "pcs", та: "pcs", штук: "pcs",
+  list: "sheet", лист: "sheet", varaq: "sheet", варақ: "sheet", sheet: "sheet",
+  komplekt: "set", комплект: "set", компл: "set", set: "set",
+  pachka: "pack", пачка: "pack", pack: "pack",
+  rulon: "roll", рулон: "roll", roll: "roll",
+  m: "m", м: "m", metr: "m", метр: "m", "п.м": "m", пм: "m",
+  km: "km", км: "km",
+  m2: "m2", "м2": "m2", "м²": "m2", "кв.м": "m2", kvm: "m2",
+  m3: "m3", "м3": "m3", "м³": "m3", "куб.м": "m3", kub: "m3", куб: "m3",
+  l: "l", л: "l", litr: "l", литр: "l",
+  soat: "h", соат: "h", час: "h", h: "h",
+};
+
+export function pick(row: Record<string, unknown>, names: readonly string[]): unknown {
+  for (const n of names) if (row[n] !== undefined && row[n] !== null && row[n] !== "") return row[n];
+  return undefined;
+}
+
+export function pickText(row: Record<string, unknown>, names: readonly string[]): string | null {
+  const v = pick(row, names);
+  if (v === undefined) return null;
+  if (typeof v === "object") {
+    const inner = v as Record<string, unknown>;
+    const n = pick(inner, FIELDS.id) ?? pick(inner, FIELDS.name);
+    return n === undefined ? null : String(n);
+  }
+  return String(v).trim() || null;
+}
+
+export function unitCode(word: unknown): string | null {
+  if (typeof word !== "string") return null;
+  const w = word.trim().toLowerCase().replace(/\s+/g, "");
+  return UNIT_WORDS[w] ?? UNIT_WORDS[w.replace(/\.$/, "")] ?? null;
+}
+
+/** Exact decimal string from a JSON number or text like "1 204 500,50"; null if not a number. */
+export function decimal(v: unknown): string | null {
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  if (typeof v === "string") {
+    const s = v.replace(/[\s\u00a0]/g, "").replace(",", ".");
+    return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
+  }
+  return null;
+}
