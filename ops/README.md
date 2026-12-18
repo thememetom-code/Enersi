@@ -39,7 +39,7 @@ people's authenticator app ("ENERSI" on live, "ENERSI (staging.new.en-ersi.uz)" 
 ## Old app access (once)
 
 The nightly copy reads `storage.json` over SSH with a key that can only `cat` that one file
-(see `fetch-legacy.sh`). Adding that key to the old server is the one change on the old server; it needs the owner's approval.
+(see `fetch-legacy.sh`). Step-by-step: `legacy-access.md`.
 
 ## Backups
 
