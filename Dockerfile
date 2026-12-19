@@ -10,6 +10,7 @@ COPY . .
 RUN pnpm build
 
 FROM node:22-bookworm-slim AS run
+LABEL org.opencontainers.image.source=https://github.com/thememetom-code/Enersi
 WORKDIR /app
 ENV NODE_ENV=production TZ=Asia/Tashkent HOSTNAME=0.0.0.0 PORT=3000
 RUN corepack enable && useradd -r -u 1001 enersi

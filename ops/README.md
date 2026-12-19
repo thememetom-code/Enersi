@@ -33,7 +33,7 @@ Database passwords are made on the server during setup and never leave it.
 ## `/srv/enersi-v2/.env`
 
 ```
-APP_IMAGE=ghcr.io/<owner>/enersi:<tag>
+APP_IMAGE=ghcr.io/<owner>/enersi-v2:<tag>
 APP_DOMAIN=new.en-ersi.uz
 APP_PORT=8092
 DB_OWNER_PASSWORD=...        # made on the server
