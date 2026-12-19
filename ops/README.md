@@ -17,7 +17,7 @@ How the two are kept apart:
 
 ## GitHub settings
 
-Secrets (Settings → Secrets and variables → Actions): `SERVER_HOST`, `SERVER_USER` (usually `root`), `SERVER_PASSWORD`,
+Secrets (Settings → Secrets and variables → Actions): `SERVER_HOST`, `SERVER_USER` (usually `root`), `SERVER_SSH_KEY` (private half of a key whose public half is in root's authorized_keys; the server allows no password logins),
 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `OWNER_PASSWORD`. Variables: `OWNER_EMAIL`, `OWNER_NAME`.
 Database passwords are made on the server during setup and never leave it.
 
