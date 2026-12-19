@@ -13,50 +13,42 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
+# The image is built here and copied straight to the server (no image registry).
+# The server keeps earlier images, so a rollback is: run this with image_tag = an earlier commit id.
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/enersi-v2
+  IMAGE: enersi-v2
 
 jobs:
-  build:
+  release:
     if: github.event_name == 'workflow_dispatch' || vars.RELEASES_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: tag
-        run: echo "tag=${{ inputs.image_tag || github.sha }}" >> "$GITHUB_OUTPUT"
-      - if: ${{ !inputs.image_tag }}
-        uses: docker/login-action@v3
-        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
-      - if: ${{ !inputs.image_tag }}
-        run: |
-          docker build -t "$IMAGE:${{ github.sha }}" .
-          docker push "$IMAGE:${{ github.sha }}"
-
-  deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment: live
     steps:
       - uses: actions/checkout@v4
-      - name: Copy server files
+      - run: mkdir -p ops/incoming && touch ops/incoming/.keep
+      - name: Build the image
+        if: ${{ !inputs.image_tag }}
+        run: |
+          docker build -t "$IMAGE:${{ github.sha }}" .
+          mkdir -p ops/incoming
+          docker save "$IMAGE:${{ github.sha }}" | gzip -1 > ops/incoming/image.tar.gz
+          ls -lh ops/incoming/image.tar.gz
+      - name: Copy server files (and the new image)
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER || 'root' }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "ops/compose.yml,ops/Caddyfile,ops/init-roles.sh,ops/nightly.sh,ops/fetch-legacy.sh,ops/backup.sh,ops/enersi-import.service,ops/enersi-import.timer"
+          source: "ops/compose.yml,ops/Caddyfile,ops/init-roles.sh,ops/nightly.sh,ops/fetch-legacy.sh,ops/backup.sh,ops/enersi-import.service,ops/enersi-import.timer,ops/incoming"
           target: /srv/enersi-v2
           strip_components: 1
+          timeout: 120s
+          command_timeout: 30m
       - name: Migrate and restart (old app and other apps untouched)
         uses: appleboy/ssh-action@v1
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_ACTOR: ${{ github.actor }}
-          NEW_IMAGE: ${{ env.IMAGE }}:${{ needs.build.outputs.tag }}
+          NEW_IMAGE: ${{ env.IMAGE }}:${{ inputs.image_tag || github.sha }}
           OWNER_PASSWORD: ${{ secrets.OWNER_PASSWORD }}
           OWNER_EMAIL: ${{ vars.OWNER_EMAIL }}
           OWNER_NAME: ${{ vars.OWNER_NAME }}
@@ -64,18 +56,17 @@ jobs:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER || 'root' }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          envs: GH_TOKEN,GH_ACTOR,NEW_IMAGE,OWNER_PASSWORD,OWNER_EMAIL,OWNER_NAME
+          envs: NEW_IMAGE,OWNER_PASSWORD,OWNER_EMAIL,OWNER_NAME
           command_timeout: 20m
           script: |
             set -euo pipefail
             cd /srv/enersi-v2
             [ -f .env ] || { echo "run server-setup first"; exit 1; }
             chmod +x *.sh
-            echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+            if [ -f incoming/image.tar.gz ]; then docker load < incoming/image.tar.gz && rm -f incoming/image.tar.gz; fi
+            docker image inspect "$NEW_IMAGE" >/dev/null || { echo "STOP: image $NEW_IMAGE not on the server"; exit 1; }
             grep '^APP_IMAGE=' .env > .previous-image || true
             sed -i "s|^APP_IMAGE=.*|APP_IMAGE=$NEW_IMAGE|" .env
-            docker compose pull app migrate
-            docker logout ghcr.io
 
             # First release only: replace the old enersi-new. Its database is saved in full first;
             # its containers are stopped (not deleted) and kept from starting again, so it can be brought back.
