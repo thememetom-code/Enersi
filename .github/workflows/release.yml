@@ -1,9 +1,10 @@
 name: release
-# Once a day after work hours (20:30 Tashkent), or by hand. Never from one PC.
-# Staging first; live needs approval on the "live" environment in GitHub.
+# Builds the app and puts it on the server (the same server as the old app, beside it).
+# Run by hand only, after the owner says yes. A daily schedule exists but stays off until
+# the repository variable RELEASES_ENABLED is set to true.
 on:
   schedule:
-    - cron: "30 15 * * 1-6"
+    - cron: "30 15 * * 1-6"   # 20:30 Tashkent, after work hours
   workflow_dispatch:
     inputs:
       image_tag:
@@ -15,12 +16,10 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/enersi
 
 jobs:
   build:
-    # Scheduled releases stay off until the owner approves going live:
-    # set the repository variable RELEASES_ENABLED=true to turn them on.
     if: github.event_name == 'workflow_dispatch' || vars.RELEASES_ENABLED == 'true'
     runs-on: ubuntu-latest
     outputs:
@@ -37,45 +36,39 @@ jobs:
           docker build -t "$IMAGE:${{ github.sha }}" .
           docker push "$IMAGE:${{ github.sha }}"
 
-  deploy-staging:
+  deploy:
     needs: build
-    runs-on: ubuntu-latest
-    environment: staging
-    steps:
-      - name: Migrate and restart on staging
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.STAGING_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_KEY }}
-          script: |
-            cd /srv/enersi
-            sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${{ env.IMAGE }}:${{ needs.build.outputs.tag }}|" .env
-            docker compose pull app migrate
-            docker compose run --rm migrate
-            docker compose up -d app
-            curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:3000/sign-in > /dev/null
-      - name: Check staging from outside
-        run: curl -fsS --retry 10 --retry-delay 3 "https://${{ vars.STAGING_DOMAIN }}/sign-in" > /dev/null
-
-  deploy-live:
-    needs: [build, deploy-staging]
     runs-on: ubuntu-latest
     environment: live
     steps:
-      - name: Migrate and restart on live
+      - uses: actions/checkout@v4
+      - name: Copy server files
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          source: "ops/compose.yml,ops/Caddyfile,ops/init-roles.sh,ops/nightly.sh,ops/fetch-legacy.sh,ops/backup.sh"
+          target: /srv/enersi
+          strip_components: 1
+      - name: Migrate and restart (old app untouched)
         uses: appleboy/ssh-action@v1
         with:
-          host: ${{ secrets.LIVE_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_KEY }}
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          password: ${{ secrets.SERVER_PASSWORD }}
           script: |
+            set -e
             cd /srv/enersi
-            grep '^APP_IMAGE=' .env > .previous-image
+            chmod +x *.sh
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            grep '^APP_IMAGE=' .env > .previous-image || true
             sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${{ env.IMAGE }}:${{ needs.build.outputs.tag }}|" .env
             docker compose pull app migrate
             docker compose run --rm migrate
-            docker compose up -d app
-            curl -fsS --retry 10 --retry-delay 3 http://127.0.0.1:3000/sign-in > /dev/null
+            docker compose up -d db app
+            docker logout ghcr.io
+            port=$(grep '^APP_PORT=' .env | cut -d= -f2); port=${port:-3100}
+            curl -fsS --retry 10 --retry-delay 3 "http://127.0.0.1:$port/sign-in" > /dev/null
       - name: Check new.en-ersi.uz from outside
         run: curl -fsS --retry 10 --retry-delay 3 "https://${{ vars.LIVE_DOMAIN || 'new.en-ersi.uz' }}/sign-in" > /dev/null

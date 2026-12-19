@@ -1,0 +1,33 @@
+name: server-check
+# Read-only look at the server before setting anything up: what it runs, which ports are taken,
+# free memory and disk. Changes nothing. Run by hand only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look (read-only)
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          script: |
+            echo "== system";  . /etc/os-release; echo "$PRETTY_NAME"; uname -r; nproc
+            echo "== memory";  free -h
+            echo "== disk";    df -h / /srv 2>/dev/null
+            echo "== public IP"; curl -fsS -4 https://ifconfig.me || true; echo
+            echo "== ports in use (TCP, listening)"; ss -ltnp | awk 'NR>1 {print $4, $6}' | sed 's/users:((\("[^"]*"\).*/\1/'
+            echo "== web servers"; for b in nginx apache2 httpd caddy traefik certbot; do command -v $b >/dev/null && echo "$b: $(command -v $b)"; done
+            [ -d /etc/nginx ] && { echo "== nginx sites"; ls /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null; grep -rhoE 'server_name[^;]*' /etc/nginx 2>/dev/null | sort -u; }
+            echo "== docker";  docker --version 2>/dev/null || echo "not installed"; docker ps --format '{{.Names}} {{.Image}} {{.Ports}}' 2>/dev/null
+            echo "== node / pm2"; node --version 2>/dev/null; command -v pm2 >/dev/null && pm2 jlist 2>/dev/null | python3 -c 'import json,sys;[print(p["name"], p["pm2_env"].get("pm_cwd")) for p in json.load(sys.stdin)]' 2>/dev/null
+            echo "== running services"; systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}'
+            echo "== firewall"; ufw status 2>/dev/null | head -20 || true
+            echo "== storage.json candidates (names and sizes only)"; find / -xdev -name storage.json -size +1k -not -path '*/node_modules/*' -printf '%p %s bytes, %u, changed %TY-%Tm-%Td %TH:%TM\n' 2>/dev/null | head
+            echo "== DNS"; getent ahostsv4 new.en-ersi.uz | head -1; getent ahostsv4 app.en-ersi.uz | head -1
