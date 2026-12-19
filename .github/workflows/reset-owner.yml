@@ -1,0 +1,40 @@
+name: reset-owner
+# Sets the owner login's password again from the OWNER_PASSWORD secret (ends trimmed) and clears any lockout.
+# Shows which email the owner login uses. Changes nothing else. Run by hand only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the reset script
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: scripts/reset-password.ts
+          target: /srv/enersi-v2/tools
+          strip_components: 1
+      - name: Reset
+        uses: appleboy/ssh-action@v1
+        env:
+          OWNER_PASSWORD: ${{ secrets.OWNER_PASSWORD }}
+          OWNER_EMAIL: ${{ vars.OWNER_EMAIL }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: OWNER_PASSWORD,OWNER_EMAIL
+          script: |
+            set -euo pipefail
+            cd /srv/enersi-v2
+            [ -n "$OWNER_EMAIL" ] || { echo "STOP: the OWNER_EMAIL variable is empty"; exit 1; }
+            docker compose run --rm -e PASSWORD="$OWNER_PASSWORD" \
+              -v /srv/enersi-v2/tools/reset-password.ts:/opt/tools/scripts/reset-password.ts:ro \
+              migrate node node_modules/tsx/dist/cli.mjs scripts/reset-password.ts --email "$OWNER_EMAIL"

@@ -23,7 +23,7 @@ try {
     const [{ n }] = (await pool.query<{ n: string }>("select count(*) n from core.users")).rows as [{ n: string }];
     if (Number(n) > 0) { console.log("users already exist; nothing created"); process.exit(0); }
   }
-  const password = process.env.PASSWORD ?? randomBytes(12).toString("base64url");
+  const password = process.env.PASSWORD?.trim() || randomBytes(12).toString("base64url");
   const [role] = await db.select().from(roles).where(eq(roles.code, values.role!));
   if (!role) throw new Error(`no role ${values.role}`);
   const codes = values.company ? values.company.split(",") : (await db.select({ code: companies.code }).from(companies)).map((c) => c.code);
