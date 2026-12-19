@@ -1,0 +1,33 @@
+name: app-logs
+# Read-only: the new app's recent log on the server, for looking up an alert. Changes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "How far back, e.g. 3h"
+        default: "6h"
+
+permissions:
+  contents: read
+
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read logs
+        uses: appleboy/ssh-action@v1
+        env:
+          SINCE: ${{ inputs.since }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: SINCE
+          script: |
+            cd /srv/enersi-v2
+            docker compose ps
+            echo "== app log"
+            docker compose logs app --since "$SINCE" --no-color 2>&1 | tail -400
+            echo "== web requests to new.en-ersi.uz (method, path, status only)"
+            grep -h 'new.en-ersi.uz\|' /var/log/nginx/access.log 2>/dev/null | tail -0 >/dev/null
+            awk '{print $4, $6, $7, $9}' /var/log/nginx/access.log 2>/dev/null | grep -E '"POST' | tail -40
