@@ -41,7 +41,8 @@ jobs:
             chown 1001:1001 $D/imports # the nightly copy (app user) writes here
 
             echo "== new.en-ersi.uz site (read only)"
-            SITE=$(grep -rlE 'server_name[^;]*new\.en-ersi\.uz' /etc/nginx/sites-enabled /etc/nginx/conf.d | head -1)
+            SITE=$(grep -RlE 'server_name[^;]*new\.en-ersi\.uz' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)
+            [ -n "$SITE" ] || { echo "STOP: no nginx site for new.en-ersi.uz found"; exit 1; }
             echo "file: $SITE"; cat "$SITE"
             PORT=$(grep -oE 'proxy_pass\s+https?://(127\.0\.0\.1|localhost):[0-9]+' "$SITE" | head -1 | grep -oE '[0-9]+$' || true)
             echo "site sends traffic to port: ${PORT:-none found}"
