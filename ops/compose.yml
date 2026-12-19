@@ -1,7 +1,7 @@
 # Runs beside the old app on the same server, kept apart from it: own project name,
 # own database container (no port open), app only on 127.0.0.1:APP_PORT, memory caps
-# so the new app can never starve the old one. Settings: /srv/enersi/.env (ops/README.md).
-name: enersi-new
+# so the new app can never starve the old one. Settings: /srv/enersi-v2/.env (ops/README.md).
+name: enersi-v2
 services:
   db:
     image: postgres:16
@@ -18,7 +18,7 @@ services:
                -c wal_level=replica -c timezone=UTC
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ${WAL_DIR:-/srv/enersi/wal}:/wal
+      - ${WAL_DIR:-/srv/enersi-v2/wal}:/wal
       - ./init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U enersi_owner -d enersi"]
@@ -45,8 +45,8 @@ services:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       APP_URL: https://${APP_DOMAIN:?}
     # Only reachable on the server itself; the web server in front sends new.en-ersi.uz here.
-    # 3100, not 3000, so it cannot collide with the old app.
-    ports: ["127.0.0.1:${APP_PORT:-3100}:3000"]
+    # 8092: the port the existing new.en-ersi.uz site already points at.
+    ports: ["127.0.0.1:${APP_PORT:-8092}:3000"]
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
@@ -82,7 +82,7 @@ services:
       ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
     volumes:
-      - /srv/enersi/imports:/data/imports
+      - /srv/enersi-v2/imports:/data/imports
     depends_on: { db: { condition: service_healthy } }
 
 volumes:

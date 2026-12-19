@@ -4,15 +4,15 @@ The new ENERSI runs **on the same Contabo server as the old app**, beside it and
 
 | | Address | Where |
 | --- | --- | --- |
-| New app | **https://new.en-ersi.uz** | `/srv/enersi`, Docker project `enersi-new`, app on `127.0.0.1:3100` |
+| New app | **https://new.en-ersi.uz** | `/srv/enersi-v2`, Docker project `enersi-v2`, app on `127.0.0.1:8092` (the port the existing nginx site already uses) |
 | Old app | app.en-ersi.uz | unchanged |
 
 How the two are kept apart:
 - The new app, its database and the nightly job run in their own containers with memory caps (`DB_MEM`, `APP_MEM`, `IMPORT_MEM`),
   so they cannot use up the old app's memory. The new database opens no port.
-- Ports 80/443 stay with the web server that is already there. `new.en-ersi.uz` is added to it as one more site,
-  pointing at `127.0.0.1:3100`; the old site's settings are not edited.
-- The nightly copy only reads `storage.json` (`LEGACY_FILE`), never writes it.
+- Ports 80/443 stay with nginx, which already has a `new.en-ersi.uz` site pointing at `127.0.0.1:8092`; no nginx file is edited.
+- The old app moved from `storage.json` to PostgreSQL in September 2026; the nightly copy has to read that database
+  (read-only login) before it is switched on. Not installed yet.
 - No staging server for now. Releases run by hand only, after the owner says yes.
 
 ## GitHub settings
@@ -24,17 +24,18 @@ Database passwords are made on the server during setup and never leave it.
 ## Workflows (all run by hand)
 
 1. `server-check`: read-only look at the server (ports, web server, memory, disk, Docker). Changes nothing.
-2. `server-setup` (written after the check, to fit what the server already has): installs Docker if missing,
-   writes `/srv/enersi/.env`, starts the database, adds the `new.en-ersi.uz` site and certificate, creates the owner login,
-   installs the 02:00 nightly copy.
+2. `server-setup`: makes `/srv/enersi-v2`,
+   writes `/srv/enersi-v2/.env` (database passwords made on the server) and checks the nginx site points at 8092.
+   Changes nothing outside `/srv/enersi-v2`. The first `release` then saves the old enersi-new database to `replaced/`,
+   stops (does not delete) its containers, starts the new app and creates the owner login.
 3. `release`: builds the app, migrates the database, restarts only the new app. Roll back: run it with an earlier `image_tag`.
 
-## `/srv/enersi/.env`
+## `/srv/enersi-v2/.env`
 
 ```
 APP_IMAGE=ghcr.io/<owner>/enersi:<tag>
 APP_DOMAIN=new.en-ersi.uz
-APP_PORT=3100
+APP_PORT=8092
 DB_OWNER_PASSWORD=...        # made on the server
 APP_DB_PASSWORD=...          # made on the server; the app's role cannot change tables or history
 ALERT_TELEGRAM_BOT_TOKEN=... # same bot as the old app; messages start with "ENERSI:"

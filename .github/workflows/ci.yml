@@ -41,3 +41,10 @@ jobs:
           pnpm exec playwright install --with-deps chromium
           pnpm e2e --trace off
         env: { CI: "1" }
+
+  image:
+    # The server image must build before any release can use it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t enersi:check .

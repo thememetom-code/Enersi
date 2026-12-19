@@ -1,0 +1,72 @@
+name: server-setup
+# One-time preparation on the shared server. Run by hand, after the owner says yes.
+# Writes only inside /srv/enersi-v2. Does not stop, start or edit anything else:
+# the old app, the other apps, nginx and the old enersi-new are only looked at.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy server files to /srv/enersi-v2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: "ops/compose.yml,ops/Caddyfile,ops/init-roles.sh,ops/nightly.sh,ops/fetch-legacy.sh,ops/backup.sh,ops/enersi-import.service,ops/enersi-import.timer"
+          target: /srv/enersi-v2
+          strip_components: 1
+      - name: Prepare
+        uses: appleboy/ssh-action@v1
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: TG_TOKEN,TG_CHAT
+          script: |
+            set -euo pipefail
+            D=/srv/enersi-v2
+            mkdir -p $D/wal $D/imports $D/backups $D/replaced
+            chmod 700 $D; chmod +x $D/*.sh
+            chown 999:999 $D/wal       # the database container's user writes its log archive here
+            chown 1001:1001 $D/imports # the nightly copy (app user) writes here
+
+            echo "== new.en-ersi.uz site (read only)"
+            SITE=$(grep -rlE 'server_name[^;]*new\.en-ersi\.uz' /etc/nginx/sites-enabled /etc/nginx/conf.d | head -1)
+            echo "file: $SITE"; cat "$SITE"
+            PORT=$(grep -oE 'proxy_pass\s+https?://(127\.0\.0\.1|localhost):[0-9]+' "$SITE" | head -1 | grep -oE '[0-9]+$' || true)
+            echo "site sends traffic to port: ${PORT:-none found}"
+            [ "$PORT" = "8092" ] || { echo "STOP: expected the site to point at port 8092; nothing else was changed"; exit 1; }
+
+            echo "== settings"
+            if [ -f $D/.env ]; then
+              echo ".env already exists; left as it is"
+            else
+              umask 077
+              printf '%s\n' \
+                "APP_IMAGE=none-yet" \
+                "APP_DOMAIN=new.en-ersi.uz" \
+                "APP_PORT=8092" \
+                "DB_OWNER_PASSWORD=$(openssl rand -hex 24)" \
+                "APP_DB_PASSWORD=$(openssl rand -hex 24)" \
+                "ALERT_TELEGRAM_BOT_TOKEN=$TG_TOKEN" \
+                "ALERT_TELEGRAM_CHAT_ID=$TG_CHAT" > $D/.env
+              echo ".env written (database passwords made here, never leave the server)"
+            fi
+            grep -oE '^[A-Z_]+=' $D/.env | tr -d '=' | tr '\n' ' '; echo
+
+            echo "== the old enersi-new (read only; it is replaced during the first release)"
+            docker ps -a --filter label=com.docker.compose.project=enersi-new --format '{{.Names}}  {{.Status}}'
+            docker inspect enersi-new-app-1 --format 'files: {{index .Config.Labels "com.docker.compose.project.working_dir"}}' 2>/dev/null || true
+            docker inspect enersi-new-db-1 --format 'db volumes: {{range .Mounts}}{{.Name}}{{.Source}} {{end}}' 2>/dev/null || true
+            echo "== free memory and disk"; free -h | sed -n 2p; df -h / | sed -n 2p
+            echo "ready"

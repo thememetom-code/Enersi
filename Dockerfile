@@ -11,7 +11,7 @@ RUN pnpm build
 
 FROM node:22-bookworm-slim AS run
 WORKDIR /app
-ENV NODE_ENV=production TZ=Asia/Tashkent
+ENV NODE_ENV=production TZ=Asia/Tashkent HOSTNAME=0.0.0.0 PORT=3000
 RUN corepack enable && useradd -r -u 1001 enersi
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static

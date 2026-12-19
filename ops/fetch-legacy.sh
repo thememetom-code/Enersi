@@ -6,7 +6,7 @@
 #
 # Same server as the old app: set LEGACY_FILE to storage.json's path and it is only read (cat), never opened for writing.
 set -euo pipefail
-out="${1:-/srv/enersi/incoming/storage.json}"
+out="${1:-/srv/enersi-v2/incoming/storage.json}"
 tmp="$out.part"
 if [ -n "${LEGACY_FILE:-}" ]; then
   cat -- "$LEGACY_FILE" > "$tmp"

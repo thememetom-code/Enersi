@@ -3,5 +3,5 @@ Description=ENERSI nightly copy of the old app's data
 
 [Service]
 Type=oneshot
-EnvironmentFile=/srv/enersi/.env
-ExecStart=/srv/enersi/nightly.sh
+EnvironmentFile=/srv/enersi-v2/.env
+ExecStart=/srv/enersi-v2/nightly.sh

@@ -15,8 +15,8 @@ Fill in three things first (ask whoever runs the old server):
 ## 1. On the new live server (once it exists)
 
 ```bash
-ssh-keygen -t ed25519 -N "" -C enersi-nightly-read -f /srv/enersi/legacy_read_key
-cat /srv/enersi/legacy_read_key.pub      # copy this line for step 2
+ssh-keygen -t ed25519 -N "" -C enersi-nightly-read -f /srv/enersi-v2/legacy_read_key
+cat /srv/enersi-v2/legacy_read_key.pub      # copy this line for step 2
 curl -s https://ifconfig.me               # this server's IP, for step 2
 ```
 
@@ -38,8 +38,8 @@ chown enersi-read: ~enersi-read/.ssh/authorized_keys && chmod 600 ~enersi-read/.
 
 ```bash
 ssh-keyscan OLD_HOST >> ~/.ssh/known_hosts
-ssh -i /srv/enersi/legacy_read_key enersi-read@OLD_HOST | head -c 300; echo   # starts with {
-ssh -i /srv/enersi/legacy_read_key enersi-read@OLD_HOST 'ls /'  | head -c 100   # still only storage.json
+ssh -i /srv/enersi-v2/legacy_read_key enersi-read@OLD_HOST | head -c 300; echo   # starts with {
+ssh -i /srv/enersi-v2/legacy_read_key enersi-read@OLD_HOST 'ls /'  | head -c 100   # still only storage.json
 ```
 
-Then in `/srv/enersi/.env`: `LEGACY_SSH=enersi-read@OLD_HOST` and `LEGACY_KEY=/srv/enersi/legacy_read_key`.
+Then in `/srv/enersi-v2/.env`: `LEGACY_SSH=enersi-read@OLD_HOST` and `LEGACY_KEY=/srv/enersi-v2/legacy_read_key`.

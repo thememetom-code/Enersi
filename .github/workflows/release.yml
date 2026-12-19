@@ -48,27 +48,58 @@ jobs:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER || 'root' }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          source: "ops/compose.yml,ops/Caddyfile,ops/init-roles.sh,ops/nightly.sh,ops/fetch-legacy.sh,ops/backup.sh"
-          target: /srv/enersi
+          source: "ops/compose.yml,ops/Caddyfile,ops/init-roles.sh,ops/nightly.sh,ops/fetch-legacy.sh,ops/backup.sh,ops/enersi-import.service,ops/enersi-import.timer"
+          target: /srv/enersi-v2
           strip_components: 1
-      - name: Migrate and restart (old app untouched)
+      - name: Migrate and restart (old app and other apps untouched)
         uses: appleboy/ssh-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          NEW_IMAGE: ${{ env.IMAGE }}:${{ needs.build.outputs.tag }}
+          OWNER_PASSWORD: ${{ secrets.OWNER_PASSWORD }}
+          OWNER_EMAIL: ${{ vars.OWNER_EMAIL }}
+          OWNER_NAME: ${{ vars.OWNER_NAME }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER || 'root' }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: GH_TOKEN,GH_ACTOR,NEW_IMAGE,OWNER_PASSWORD,OWNER_EMAIL,OWNER_NAME
+          command_timeout: 20m
           script: |
-            set -e
-            cd /srv/enersi
+            set -euo pipefail
+            cd /srv/enersi-v2
+            [ -f .env ] || { echo "run server-setup first"; exit 1; }
             chmod +x *.sh
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
             grep '^APP_IMAGE=' .env > .previous-image || true
-            sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${{ env.IMAGE }}:${{ needs.build.outputs.tag }}|" .env
+            sed -i "s|^APP_IMAGE=.*|APP_IMAGE=$NEW_IMAGE|" .env
             docker compose pull app migrate
-            docker compose run --rm migrate
-            docker compose up -d db app
             docker logout ghcr.io
-            port=$(grep '^APP_PORT=' .env | cut -d= -f2); port=${port:-3100}
-            curl -fsS --retry 10 --retry-delay 3 "http://127.0.0.1:$port/sign-in" > /dev/null
+
+            # First release only: replace the old enersi-new. Its database is saved in full first;
+            # its containers are stopped (not deleted) and kept from starting again, so it can be brought back.
+            if [ -n "$(docker ps -q --filter label=com.docker.compose.project=enersi-new)" ]; then
+              day=$(date +%Y%m%d-%H%M)
+              u=$(docker inspect enersi-new-db-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^POSTGRES_USER=//p'); u=${u:-postgres}
+              docker exec enersi-new-db-1 pg_dumpall -U "$u" | gzip > replaced/enersi-new-db-$day.sql.gz
+              [ "$(zcat replaced/enersi-new-db-$day.sql.gz | wc -c)" -gt 1000 ] || { echo "STOP: old database copy looks empty; old enersi-new left running"; exit 1; }
+              ids=$(docker ps -aq --filter label=com.docker.compose.project=enersi-new)
+              docker inspect $ids --format '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' > replaced/enersi-new-containers-$day.txt
+              docker update --restart=no $ids >/dev/null
+              docker stop $ids >/dev/null
+              echo "old enersi-new saved to replaced/enersi-new-db-$day.sql.gz and stopped"
+            fi
+
+            docker compose up -d db
+            docker compose run --rm migrate
+            docker compose up -d app
+            port=$(sed -n 's/^APP_PORT=//p' .env); port=${port:-8092}
+            curl -fsS --retry 15 --retry-delay 3 --retry-all-errors "http://127.0.0.1:$port/sign-in" > /dev/null
+            if [ -n "$OWNER_EMAIL" ]; then
+              docker compose run --rm -e PASSWORD="$OWNER_PASSWORD" migrate node node_modules/tsx/dist/cli.mjs \
+                scripts/create-user.ts --name "$OWNER_NAME" --email "$OWNER_EMAIL" --role owner --only-if-no-users
+            fi
+            docker compose ps
       - name: Check new.en-ersi.uz from outside
         run: curl -fsS --retry 10 --retry-delay 3 "https://${{ vars.LIVE_DOMAIN || 'new.en-ersi.uz' }}/sign-in" > /dev/null
