@@ -1,0 +1,54 @@
+name: backup-job
+# Tom's nightly docker-db-backup job: show how it refers to ENERSI (mode=show, read-only),
+# or point it at the new ENERSI database and run it once (mode=apply, keeps a copy of the old script).
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "show or apply"
+        default: show
+      from:
+        description: "apply: exact text to replace"
+        default: ""
+      to:
+        description: "apply: replacement text"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1
+        env:
+          MODE: ${{ inputs.mode }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: MODE,FROM,TO
+          script: |
+            set -euo pipefail
+            S=/usr/local/sbin/docker-db-backup
+            hide() { sed -E 's/((pass(word)?|secret|token|key)[A-Za-z_]*[=:][[:space:]]*)[^[:space:]]+/\1[hidden]/Ig'; }
+            echo "== lines naming databases (ixasales, puantaj, profilux, enersi)"
+            grep -nE 'enersi|ixasales|puantaj|profilux' "$S" | hide
+            if [ "$MODE" = apply ]; then
+              [ -n "$FROM" ] && [ -n "$TO" ] || { echo "STOP: from/to missing"; exit 1; }
+              n=$(grep -cF -- "$FROM" "$S" || true); echo "occurrences of the text to replace: $n"
+              [ "$n" -ge 1 ] || { echo "STOP: text not found; nothing changed"; exit 1; }
+              cp -p "$S" "$S.before-enersi-v2.$(date +%Y%m%d%H%M)"
+              python3 - "$S" "$FROM" "$TO" <<'PY'
+            import sys; p,a,b=sys.argv[1:]; s=open(p).read(); open(p,'w').write(s.replace(a,b))
+            PY
+              bash -n "$S"
+              echo "== after the change"; grep -nE 'enersi' "$S" | hide
+              echo "== running the job once"
+              systemctl start docker-db-backup.service || true
+              journalctl -u docker-db-backup -n 12 --no-pager -o cat
+              systemctl is-failed docker-db-backup.service && exit 1 || echo "job finished without error"
+            fi
