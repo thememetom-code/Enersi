@@ -2,6 +2,7 @@
 
 import { getDb } from "@/db/client";
 import { AREAS } from "@/domain/access/areas";
+import { setSignInCodesOff } from "@/domain/auth/code-switch";
 import * as svc from "@/domain/users";
 import { current, requireAction } from "@/server/auth";
 import { attempt, opt, str } from "@/server/forms";
@@ -62,4 +63,10 @@ export async function changePasswordAction(f: FormData) {
   const c = await current();
   if (!c) redirect("/sign-in");
   await attempt("/settings", () => svc.changeOwnPassword(getDb(), c.user.id, String(f.get("current") ?? ""), String(f.get("next") ?? "")));
+}
+
+/** Switch authenticator codes at sign-in off (or back on) for everyone. */
+export async function signInCodesAction(f: FormData) {
+  const c = await requireAction("settings", "approve");
+  await attempt("/settings", () => setSignInCodesOff(getDb(), c.user.id, f.get("off") === "1"));
 }

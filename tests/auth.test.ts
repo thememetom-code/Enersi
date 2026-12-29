@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { withActor } from "@/db/client";
-import { signInEvents, users } from "@/db/schema";
+import { changeLog, signInEvents, users } from "@/db/schema";
+import { setSignInCodesOff, signInCodesOff } from "@/domain/auth/code-switch";
 import { MAX_FAILED_ATTEMPTS, beginTotpSetup, completeTotp, getSession, signIn, signOut } from "@/domain/auth/session";
 import { currentTotp } from "@/domain/auth/totp";
 import { testDb } from "./db";
@@ -68,5 +69,25 @@ describe("sign-in", () => {
     const wh = await makeUser(db, [{ company: "metal-flow", role: "warehouse" }]);
     expect(await signIn(db, acc.email!, PASSWORD)).toMatchObject({ stage: "totp_setup" });
     expect(await signIn(db, wh.email!, PASSWORD)).toMatchObject({ stage: "full" });
+  });
+});
+
+describe("switching sign-in codes off for everyone", () => {
+  it("lets the owner in with the password alone while off, and asks again once back on", async () => {
+    const admin = await makeUser(db, [{ company: "enersi", role: "owner" }]);
+    const u = await makeUser(db, [{ company: "metal-flow", role: "accountant" }]);
+    expect(await signInCodesOff(db)).toEqual({ off: false, since: null });
+
+    await setSignInCodesOff(db, admin.id, true);
+    expect((await signInCodesOff(db)).off).toBe(true);
+    expect(await signIn(db, u.email!, PASSWORD)).toMatchObject({ ok: true, stage: "full" });
+    expect(await signIn(db, admin.email!, PASSWORD)).toMatchObject({ ok: true, stage: "full" });
+
+    await setSignInCodesOff(db, admin.id, false);
+    expect(await signInCodesOff(db)).toEqual({ off: false, since: null });
+    expect(await signIn(db, u.email!, PASSWORD)).toMatchObject({ ok: true, stage: "totp_setup" });
+
+    const log = await db.select().from(changeLog).where(eq(changeLog.tableName, "settings"));
+    expect(log.filter((l) => l.actorUserId === admin.id).length).toBeGreaterThanOrEqual(2);
   });
 });

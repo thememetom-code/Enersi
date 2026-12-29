@@ -5,6 +5,7 @@ import { sessions, signInEvents, users } from "@/db/schema";
 import { parseIdentifier } from "../identifiers";
 import { loadAccess, requiresTotp } from "../access/access";
 import { dummyHash, verifyPassword } from "./password";
+import { signInCodesOff } from "./code-switch";
 import { checkTotp, newTotpSecret } from "./totp";
 
 export const MAX_FAILED_ATTEMPTS = 5;
@@ -67,7 +68,7 @@ export async function signIn(db: Db, identifier: string, password: string, clien
   if (user.failedAttempts > 0 || user.lockedUntil) {
     await withActor(db, { source: "system" }, (tx) => tx.update(users).set({ failedAttempts: 0, lockedUntil: null }).where(eq(users.id, user.id)));
   }
-  const needsTotp = requiresTotp(await loadAccess(db, user.id));
+  const needsTotp = requiresTotp(await loadAccess(db, user.id)) && !(await signInCodesOff(db)).off;
   const stage = !needsTotp ? "full" : user.totpEnabledAt ? "totp" : "totp_setup";
   await record(db, { userId: user.id, identifier, success: stage === "full", reason: stage === "full" ? "ok" : "password_ok_code_needed", ...client });
   return { ok: true, token: await newSession(db, user.id, stage, client), stage };

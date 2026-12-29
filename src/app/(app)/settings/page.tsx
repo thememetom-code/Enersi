@@ -2,15 +2,20 @@ import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { Button, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
 import { MIN_PASSWORD_LENGTH } from "@/domain/auth/password";
+import { formatDateTime } from "@/lib/format";
 import { THEMES, type ThemeName } from "@/lib/themes";
-import { current } from "@/server/auth";
+import { getDb } from "@/db/client";
+import { signInCodesOff } from "@/domain/auth/code-switch";
+import { canDo, current } from "@/server/auth";
 import { flashFrom } from "@/server/forms";
-import { changePasswordAction, preferencesAction } from "../users/actions";
+import { changePasswordAction, preferencesAction, signInCodesAction } from "../users/actions";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const c = await current();
   if (!c) redirect("/sign-in");
   const { t } = c;
+  const mayToggleCodes = canDo(c.access, "settings", "approve");
+  const codes = mayToggleCodes ? await signInCodesOff(getDb()) : null;
   return (
     <Shell c={c} active="/settings">
       <PageHeader title={t("prefs.title")} subtitle={c.user.email ?? c.user.phone ?? ""} />
@@ -56,6 +61,19 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <Button>{t("common.save")}</Button>
         </form>
       </Card>
+      {codes && (
+        <Card title={t("codes.title")}>
+          <form action={signInCodesAction} className="flex flex-col gap-4">
+            <p className="text-sm m-0">
+              {codes.off
+                ? t("codes.off", { since: formatDateTime(codes.since) })
+                : t("codes.on")}
+            </p>
+            <input type="hidden" name="off" value={codes.off ? "0" : "1"} />
+            <Button variant={codes.off ? "primary" : undefined} className="self-start">{t(codes.off ? "codes.turn_on" : "codes.turn_off")}</Button>
+          </form>
+        </Card>
+      )}
     </Shell>
   );
 }
