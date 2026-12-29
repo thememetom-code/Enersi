@@ -1,0 +1,46 @@
+name: legacy-reader
+# One-time, approved by Tom 2026-12-29: a read-only login on the old app's database for the nightly copy.
+# Adds OS user + PostgreSQL role "enersi_reader" (local socket, peer auth, no password).
+# It may read every table except password hashes and the old app's settings; every session is read-only.
+# Changes nothing else in the old app. Safe to run again.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create and check the read-only login
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            id enersi_reader >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin enersi_reader
+            sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d enersi <<'SQL'
+            DO $$ BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'enersi_reader') THEN
+                CREATE ROLE enersi_reader LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+              END IF;
+            END $$;
+            ALTER ROLE enersi_reader SET default_transaction_read_only = on;
+            GRANT CONNECT ON DATABASE enersi TO enersi_reader;
+            GRANT USAGE ON SCHEMA public TO enersi_reader;
+            GRANT SELECT ON ALL TABLES IN SCHEMA public TO enersi_reader;
+            REVOKE SELECT ON public.users, public.settings FROM enersi_reader;
+            GRANT SELECT (id, seq, name, username, phone, role, status, created_at) ON public.users TO enersi_reader;
+            SQL
+            echo "== checks, as enersi_reader"
+            r() { sudo -u enersi_reader psql -X -q -At -d enersi -c "$1" 2>&1; }
+            echo "partners readable: $(r 'select count(*) from public.partners')"
+            echo "users (safe columns): $(r 'select count(name) from public.users')"
+            echo "password hashes (should be denied): $(r 'select count(password_hash) from public.users' | head -1)"
+            echo "settings (should be denied): $(r 'select count(*) from public.settings' | head -1)"
+            echo "write (should be refused): $(r "create temp table t(x int)" | head -1)"
+            echo "== old app still answers"
+            curl -s -o /dev/null -w "app.en-ersi.uz local: %{http_code}\n" http://127.0.0.1:3000/ || true
