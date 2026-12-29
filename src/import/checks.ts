@@ -27,7 +27,8 @@ export async function runChecks(tx: Tx, loaded: LoadedType[]): Promise<Finding[]
     const r = await tx.execute(sql`select count(*)::int as n from legacy.${sql.identifier(l.table)} where removed_in_run is null`);
     const n = (r.rows[0] as { n: number }).n;
     out.push({ kind: "count", subject: l.type, ok: n === l.sourceCount, expected: String(l.sourceCount), actual: String(n) });
-    if (l.withoutId) out.push({ kind: "no_id", subject: l.type, ok: false, actual: String(l.withoutId) });
+    // A table with no id column at all (e.g. a key/value list) is fine: its rows are keyed by content.
+    if (l.withoutId) out.push({ kind: "no_id", subject: l.type, ok: l.withoutId === l.sourceCount, actual: String(l.withoutId) });
   }
 
   const types = await resolveTypes(tx);

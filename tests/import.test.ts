@@ -126,8 +126,12 @@ describe("copy taken from the old app's database (one table per type, snake_case
   it("matches companies by name, reads shared accounts, and counts transfers but not cancelled records", async () => {
     const dataDir = await mkdtemp(path.join(tmpdir(), "enersi-import-"));
     const file = {
-      organizations: [{ id: "org-mf", name: "metal  flow" }],
-      partners: [{ id: "db-p1", seq: "1", type: "supplier", name: "DB Supplier", tax_id: "123456789", phone: null, address: null }],
+      organizations: [{ id: "org-mf", name: "metal  flow" }, { id: "nfs", name: "NFS Test" }],
+      partners: [
+        { id: "db-p1", seq: "1", type: "supplier", name: "DB Supplier", tax_id: "123456789", phone: null, address: null },
+        { id: "db-p2", seq: "2", type: "customer", name: "DB Private Person", tax_id: "Personal", phone: null, address: null },
+      ],
+      warehouses: [{ id: "db-w1", name: "Kogon", status: "active" }, { id: "db-w2", name: "Metal Flow - Tsex", status: "active" }, { id: "db-w3", name: "Somewhere", status: "active" }],
       accounts: [
         { id: "db-a1", organization_id: "org-mf", type: "cash", shared: false, closed: false, founder_partner_id: null, name: "DB Kassa", opening_balance: "100.00" },
         { id: "db-a2", organization_id: null, type: "bank", shared: true, closed: false, founder_partner_id: null, name: "DB Shared", opening_balance: "0" },
@@ -144,6 +148,7 @@ describe("copy taken from the old app's database (one table per type, snake_case
     expect(r.status).not.toBe("failed");
     const f = await findings(r.runId);
     expect(f.of("unknown_company").map((x) => x.subject)).not.toContain("org-mf");
+    expect(f.of("unknown_company").map((x) => x.subject)).not.toContain("nfs");
     const bal = Object.fromEntries(f.of("cash_balance").map((x) => [x.subject, Number(x.actual)]));
     expect(bal["DB Kassa"]).toBe(120.5);
     expect(bal["DB Shared"]).toBe(30);
@@ -152,5 +157,11 @@ describe("copy taken from the old app's database (one table per type, snake_case
     expect(a1).toMatchObject({ ownership: "company", kind: "cash" });
     expect(a1!.companyId).toBe(await companyId(db, "metal-flow"));
     expect(a2).toMatchObject({ ownership: "shared", kind: "bank", companyId: null });
+    expect(f.of("bad_tax_id").map((x) => x.subject)).not.toContain("DB Private Person");
+    const wh = Object.fromEntries((await db.select().from(warehouses).where(isNotNull(warehouses.legacyId))).map((w) => [w.legacyId, w.companyId]));
+    expect(wh["db-w1"]).toBe(await companyId(db, "enersi"));
+    expect(wh["db-w2"]).toBe(await companyId(db, "metal-flow"));
+    expect(wh["db-w3"]).toBeUndefined();
+    expect(f.of("unknown_company").map((x) => x.subject)).toContain("warehouse: Somewhere");
   });
 });

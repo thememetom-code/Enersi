@@ -2,7 +2,7 @@ import { eq, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { cashAccounts, categories, companies, items, legacyChanges, legacyUsers, partnerDuplicates, partners, projects, unitIssues, warehouses } from "@/db/schema";
 import { findDuplicates } from "@/domain/partners";
-import { FIELDS, ORG_TO_COMPANY, TYPE_KEYS, pick, pickText, unitCode } from "./shape";
+import { FIELDS, NO_TAX_ID, ORG_TO_COMPANY, TYPE_KEYS, WAREHOUSE_TO_COMPANY, pick, pickText, unitCode } from "./shape";
 
 export type LegacyRow = { oldId: string; data: Record<string, unknown>; changed: boolean; removed: boolean };
 export type Finding = { kind: string; subject: string; ok: boolean; expected?: string | null; actual?: string | null; detail?: unknown };
@@ -128,7 +128,8 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
   stats.partners = await sync(tx, partners, await rowsOf("partners"), (r) => {
     const name = pickText(r.data, FIELDS.name);
     if (!name) return null;
-    const rawTax = pickText(r.data, FIELDS.taxId)?.replace(/\s/g, "") ?? null;
+    const typedTax = pickText(r.data, FIELDS.taxId)?.replace(/\s/g, "") ?? null;
+    const rawTax = typedTax && NO_TAX_ID.includes(typedTax.toLowerCase()) ? null : typedTax;
     const taxId = rawTax && /^(\d{9}|\d{14})$/.test(rawTax) ? rawTax : null;
     if (rawTax && !taxId) findings.push({ kind: "bad_tax_id", subject: name, ok: false, actual: rawTax });
     const kind = (pickText(r.data, FIELDS.partnerKind) ?? "").toLowerCase();
@@ -172,7 +173,8 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
   };
   stats.warehouses = await sync(tx, warehouses, await rowsOf("warehouses"), (r) => {
     const name = pickText(r.data, FIELDS.name);
-    const companyId = needCompany(r, "warehouse");
+    const byName = name ? WAREHOUSE_TO_COMPANY[norm(name)] : undefined;
+    const companyId = byName && !pickText(r.data, FIELDS.org) ? (comps.find((c) => c.code === byName)?.id ?? needCompany(r, "warehouse")) : needCompany(r, "warehouse");
     return name && companyId ? { name, companyId } : null;
   });
   stats.projects = await sync(tx, projects, await rowsOf("projects"), (r) => {

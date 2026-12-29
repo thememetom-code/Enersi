@@ -44,3 +44,7 @@ jobs:
             docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select f.kind, f.subject, f.ok, coalesce(f.expected,''), coalesce(f.actual,'') from core.import_findings f where f.run_id = (select id from core.import_runs order by started_at desc limit 1) and f.kind in ('count','core_count','unmapped_type','unknown_company') order by f.kind, f.subject"
             echo "== other findings (kind | how many | problems)"
             docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select kind, count(*), count(*) filter (where not ok) from core.import_findings where run_id = (select id from core.import_runs order by started_at desc limit 1) group by 1 order by 1"
+            echo "== unit words not recognised (word | items)"
+            docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select coalesce(actual,'(empty)'), count(*) from core.import_findings where kind = 'unknown_unit' and run_id = (select id from core.import_runs order by started_at desc limit 1) group by 1 order by 2 desc"
+            echo "== companies"
+            docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select code, coalesce(legacy_id,''), name from core.companies order by code"

@@ -55,8 +55,19 @@ export const FIELDS = {
   summary: ["description", "message", "details", "changes"],
 } as const;
 
-/** Old organisation key → new company code. Only "metal-pro" is confirmed. */
-export const ORG_TO_COMPANY: Record<string, string> = { enersi: "enersi", "metal-pro": "metal-flow", personal: "owner" };
+/** Old organisation key → new company code. "nfs" is a separate company (owner's answer, 29 Dec 2026). */
+export const ORG_TO_COMPANY: Record<string, string> = { enersi: "enersi", "metal-pro": "metal-flow", personal: "owner", nfs: "nfs" };
+
+/**
+ * The old app gives warehouses no company. Owner's answer (29 Dec 2026), by warehouse name
+ * (compared ignoring case and spaces); a warehouse not listed here is reported.
+ */
+export const WAREHOUSE_TO_COMPANY: Record<string, string> = {
+  enersi: "enersi", kogon: "enersi", ohangaron: "enersi", "metal flow - tsex": "metal-flow",
+};
+
+/** Words the old app keeps in the tax number field to mean "none" (private people). */
+export const NO_TAX_ID = ["personal", "personal_", "jismoniy", "жисмоний", "-", "yo'q", "йўқ"];
 
 /** Words for incoming / outgoing money in transaction `direction` fields. */
 export const INCOMING = ["income", "in", "kirim", "кирим", "receipt", "deposit"];

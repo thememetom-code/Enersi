@@ -29,6 +29,13 @@
       "when": 1797605730735,
       "tag": "0003_legacy_helpers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798525660369,
+      "tag": "0004_nfs_company",
+      "breakpoints": true
     }
   ]
 }
