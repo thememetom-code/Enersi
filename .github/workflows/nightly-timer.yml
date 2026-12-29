@@ -1,0 +1,45 @@
+name: nightly-timer
+# Switch the nightly copy of the old app's data (02:00 Tashkent) on or off. Owner said yes on 29 Dec 2026.
+# Installs only enersi-import.service/.timer from /srv/enersi-v2; touches nothing else. Does not start a copy now.
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: "on or off"
+        required: true
+        default: "on"
+
+permissions:
+  contents: read
+
+jobs:
+  timer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Switch the timer
+        uses: appleboy/ssh-action@v1
+        env:
+          STATE: ${{ inputs.state }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: STATE
+          script: |
+            set -e
+            cd /srv/enersi-v2
+            case "$STATE" in
+              on)
+                test -x nightly.sh -a -x fetch-legacy.sh
+                install -m 644 enersi-import.service enersi-import.timer /etc/systemd/system/
+                systemctl daemon-reload
+                systemctl enable --now enersi-import.timer
+                ;;
+              off)
+                systemctl disable --now enersi-import.timer || true
+                ;;
+              *) echo "state must be on or off"; exit 1;;
+            esac
+            echo "== timer"
+            systemctl list-timers enersi-import.timer --no-pager --all | head -3
+            systemctl is-enabled enersi-import.timer || true
