@@ -1,0 +1,37 @@
+name: legacy-tables
+# Read-only look at the old app's database (host PostgreSQL behind app.en-ersi.uz):
+# database names, then for the old app's database its tables, row counts and column names.
+# No data values are printed. Every query runs in a read-only transaction; nothing is changed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Look (read-only)
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            export PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=60000'
+            q() { sudo -u postgres -H env PGOPTIONS="$PGOPTIONS" psql -X -q -At -F ' | ' "$@"; }
+            echo "== databases (name | size)"
+            q -d postgres -c "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database where not datistemplate order by 1"
+            for db in $(q -d postgres -c "select datname from pg_database where not datistemplate and datname ilike '%enersi%' order by 1"); do
+              echo; echo "######## database $db"
+              echo "== tables (schema.table | estimated rows | size)"
+              q -d "$db" -c "select n.nspname||'.'||c.relname, c.reltuples::bigint, pg_size_pretty(pg_total_relation_size(c.oid)) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%' order by 1"
+              echo "== exact row counts"
+              for t in $(q -d "$db" -c "select format('%I.%I', table_schema, table_name) from information_schema.tables where table_type='BASE TABLE' and table_schema not in ('pg_catalog','information_schema') order by 1"); do
+                echo "$t | $(q -d "$db" -c "select count(*) from $t")"
+              done
+              echo "== columns (table | column | type)"
+              q -d "$db" -c "select table_schema||'.'||table_name, column_name, data_type from information_schema.columns where table_schema not in ('pg_catalog','information_schema') order by table_schema, table_name, ordinal_position"
+            done
