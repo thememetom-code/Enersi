@@ -8,7 +8,7 @@ import { withActor } from "@/db/client";
 import { runNightlyImport } from "@/import/run";
 import { recordsOf } from "@/import/load";
 import { testDb } from "./db";
-import { makeUser } from "./helpers";
+import { companyId, makeUser } from "./helpers";
 
 const db = testDb();
 const sample = path.resolve(import.meta.dirname, "fixtures/storage.sample.json");
@@ -119,5 +119,38 @@ describe("nightly copy", () => {
     await mkdir(path.join(dataDir, "2026-12-01"));
     await runNightlyImport(db, { sourceFile: sample, dataDir, alert: false, now: new Date("2026-12-18T21:00:00Z") });
     expect((await readdir(dataDir)).sort()).toEqual(["2026-12-01", "2026-12-19"]);
+  });
+});
+
+describe("copy taken from the old app's database (one table per type, snake_case columns)", () => {
+  it("matches companies by name, reads shared accounts, and counts transfers but not cancelled records", async () => {
+    const dataDir = await mkdtemp(path.join(tmpdir(), "enersi-import-"));
+    const file = {
+      organizations: [{ id: "org-mf", name: "metal  flow" }],
+      partners: [{ id: "db-p1", seq: "1", type: "supplier", name: "DB Supplier", tax_id: "123456789", phone: null, address: null }],
+      accounts: [
+        { id: "db-a1", organization_id: "org-mf", type: "cash", shared: false, closed: false, founder_partner_id: null, name: "DB Kassa", opening_balance: "100.00" },
+        { id: "db-a2", organization_id: null, type: "bank", shared: true, closed: false, founder_partner_id: null, name: "DB Shared", opening_balance: "0" },
+      ],
+      transactions: [
+        { id: "db-t1", kind: "income", account_id: "db-a1", to_account_id: null, amount: "50.50", status: "active" },
+        { id: "db-t2", kind: "transfer", account_id: "db-a1", to_account_id: "db-a2", amount: "30", status: "active" },
+        { id: "db-t3", kind: "expense", account_id: "db-a1", to_account_id: null, amount: "1000", status: "cancelled" },
+      ],
+    };
+    const src = path.join(dataDir, "incoming.json");
+    await writeFile(src, JSON.stringify(file));
+    const r = await runNightlyImport(db, { sourceFile: src, dataDir, alert: false });
+    expect(r.status).not.toBe("failed");
+    const f = await findings(r.runId);
+    expect(f.of("unknown_company").map((x) => x.subject)).not.toContain("org-mf");
+    const bal = Object.fromEntries(f.of("cash_balance").map((x) => [x.subject, Number(x.actual)]));
+    expect(bal["DB Kassa"]).toBe(120.5);
+    expect(bal["DB Shared"]).toBe(30);
+    const [a1] = await db.select().from(cashAccounts).where(eq(cashAccounts.legacyId, "db-a1"));
+    const [a2] = await db.select().from(cashAccounts).where(eq(cashAccounts.legacyId, "db-a2"));
+    expect(a1).toMatchObject({ ownership: "company", kind: "cash" });
+    expect(a1!.companyId).toBe(await companyId(db, "metal-flow"));
+    expect(a2).toMatchObject({ ownership: "shared", kind: "bank", companyId: null });
   });
 });

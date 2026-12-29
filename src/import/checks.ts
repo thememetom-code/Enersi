@@ -3,7 +3,7 @@ import type { Tx } from "@/db/client";
 import { cashAccounts, categories, items, legacyUsers, partners, projects, warehouses } from "@/db/schema";
 import type { LoadedType } from "./load";
 import { type Finding, resolveTypes } from "./clean";
-import { FIELDS, INCOMING, OUTGOING } from "./shape";
+import { CANCELLED, FIELDS, INCOMING, OUTGOING } from "./shape";
 
 /** SQL text for "the first of these JSON fields that is set", as text. */
 function field(alias: string, names: readonly string[]) {
@@ -49,12 +49,19 @@ export async function runChecks(tx: Tx, loaded: LoadedType[]): Promise<Finding[]
   if (types.accounts && types.transactions) {
     const r = await tx.execute(sql`
       with t as (
-        select ${field("x", FIELDS.accountRef)} as acc, lower(${field("x", FIELDS.direction)}) as dir, legacy.to_num(${field("x", FIELDS.amount)}) as amt
-        from legacy.${sql.identifier(types.transactions.table)} x where x.removed_in_run is null
+        select ${field("x", FIELDS.accountRef)} as acc, nullif(x.data->>'to_account_id', '') as to_acc,
+               lower(${field("x", FIELDS.direction)}) as dir, legacy.to_num(${field("x", FIELDS.amount)}) as amt
+        from legacy.${sql.identifier(types.transactions.table)} x
+        where x.removed_in_run is null and lower(coalesce(${field("x", FIELDS.status)}, '')) not in ${list(CANCELLED)}
+      ), legs as (
+        -- A transfer moves money out of one account and into another; anything else is in or out by its kind.
+        select acc, case when to_acc is not null then -amt when dir in ${list(INCOMING)} then amt when dir in ${list(OUTGOING)} then -amt end as delta,
+               (amt is null or (to_acc is null and not (dir in ${list(INCOMING)} or dir in ${list(OUTGOING)}))) as unreadable
+        from t
+        union all
+        select to_acc, amt, amt is null from t where to_acc is not null
       ), moved as (
-        select acc, sum(case when dir in ${list(INCOMING)} then amt when dir in ${list(OUTGOING)} then -amt else 0 end) as net,
-               count(*) filter (where amt is null or not (dir in ${list(INCOMING)} or dir in ${list(OUTGOING)})) as unreadable
-        from t group by acc
+        select acc, sum(coalesce(delta, 0)) as net, count(*) filter (where unreadable) as unreadable from legs group by acc
       )
       select a.old_id, ${field("a", FIELDS.name)} as name,
              coalesce(legacy.to_num(${field("a", FIELDS.openingBalance)}), 0) + coalesce(m.net, 0) as computed,
@@ -78,10 +85,12 @@ export async function runChecks(tx: Tx, loaded: LoadedType[]): Promise<Finding[]
     const r = await tx.execute(sql`
       with bought as (
         select ${field("p", FIELDS.partnerRef)} as partner, sum(legacy.to_num(${field("p", FIELDS.amount)})) as total
-        from legacy.${sql.identifier(types.purchases.table)} p where p.removed_in_run is null group by 1
+        from legacy.${sql.identifier(types.purchases.table)} p
+        where p.removed_in_run is null and lower(coalesce(${field("p", FIELDS.status)}, '')) not in ${list(CANCELLED)} group by 1
       ), paid as (
         ${tx_ ? sql`select ${field("t", FIELDS.partnerRef)} as partner, sum(case when lower(${field("t", FIELDS.direction)}) in ${list(OUTGOING)} then legacy.to_num(${field("t", FIELDS.amount)}) else 0 end) as total
-          from legacy.${sql.identifier(tx_.table)} t where t.removed_in_run is null group by 1` : sql`select null::text as partner, 0::numeric as total where false`}
+          from legacy.${sql.identifier(tx_.table)} t
+          where t.removed_in_run is null and lower(coalesce(${field("t", FIELDS.status)}, '')) not in ${list(CANCELLED)} group by 1` : sql`select null::text as partner, 0::numeric as total where false`}
       )
       select x.old_id, ${field("x", FIELDS.name)} as name, coalesce(b.total, 0) - coalesce(pd.total, 0) as computed,
              legacy.to_num(${field("x", ["debt", "balance", "debtAmount"])}) as stored

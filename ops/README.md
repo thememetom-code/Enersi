@@ -11,8 +11,8 @@ How the two are kept apart:
 - The new app, its database and the nightly job run in their own containers with memory caps (`DB_MEM`, `APP_MEM`, `IMPORT_MEM`),
   so they cannot use up the old app's memory. The new database opens no port.
 - Ports 80/443 stay with nginx, which already has a `new.en-ersi.uz` site pointing at `127.0.0.1:8092`; no nginx file is edited.
-- The old app moved from `storage.json` to PostgreSQL in September 2026; the nightly copy has to read that database
-  (read-only login) before it is switched on. Not installed yet.
+- The nightly copy reads the old app's PostgreSQL database (`enersi`) through the read-only login `enersi_reader`
+  (see legacy-access.md). The timer is installed only after the owner says yes.
 - No staging server for now. Releases run by hand only, after the owner says yes.
 
 ## GitHub settings
@@ -40,7 +40,6 @@ DB_OWNER_PASSWORD=...        # made on the server
 APP_DB_PASSWORD=...          # made on the server; the app's role cannot change tables or history
 ALERT_TELEGRAM_BOT_TOKEN=... # same bot as the old app; messages start with "ENERSI:"
 ALERT_TELEGRAM_CHAT_ID=...
-LEGACY_FILE=/path/to/storage.json
 BACKUP_REMOTE=...            # off-server backup place, still to choose
 ```
 

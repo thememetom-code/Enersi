@@ -1,0 +1,46 @@
+name: import-test
+# One copy of the old app's data into new ENERSI, run by hand (the nightly timer stays off).
+# Reads the old app's database only through the read-only login "enersi_reader"; nothing in the old app changes.
+# Writes only to the new app's database (legacy tables, then companies/partners/catalog lists) and /srv/enersi-v2/imports.
+# Prints the run's counts and check results; no record contents.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send the copy scripts
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          source: "ops/fetch-legacy.sh,ops/nightly.sh"
+          target: /srv/enersi-v2
+          strip_components: 1
+      - name: Copy once and show the report
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          command_timeout: 20m
+          script: |
+            set -e
+            cd /srv/enersi-v2
+            chmod 750 fetch-legacy.sh nightly.sh
+            install -d -o 1001 -g 1001 -m 750 imports
+            ./fetch-legacy.sh /srv/enersi-v2/imports/incoming.json
+            echo "copy taken: $(du -h imports/incoming.json | cut -f1)"
+            docker compose --profile jobs run --rm -e ALERT_TELEGRAM_BOT_TOKEN= -e ALERT_WEBHOOK_URL= import /data/imports/incoming.json || true
+            echo "== last run"
+            docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select status, started_at, finished_at, coalesce(error,'') from core.import_runs order by started_at desc limit 1"
+            echo "== checks (kind | subject | ok | old app | new app)"
+            docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select f.kind, f.subject, f.ok, coalesce(f.expected,''), coalesce(f.actual,'') from core.import_findings f where f.run_id = (select id from core.import_runs order by started_at desc limit 1) and f.kind in ('count','core_count','unmapped_type','unknown_company') order by f.kind, f.subject"
+            echo "== other findings (kind | how many | problems)"
+            docker compose exec -T db psql -X -q -U enersi_owner -d enersi -At -F ' | ' -c "select kind, count(*), count(*) filter (where not ok) from core.import_findings where run_id = (select id from core.import_runs order by started_at desc limit 1) group by 1 order by 1"

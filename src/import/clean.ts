@@ -99,8 +99,14 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
     if (!id) unknownOrgs.set(org, (unknownOrgs.get(org) ?? 0) + 1);
     return id;
   };
+  // An old organisation not known by key is matched by exactly the same name (ignoring case and spaces).
+  const norm = (x: string) => x.toLowerCase().replace(/[\s"'«»“”]+/g, " ").trim();
   for (const o of await rowsOf("organisations")) {
-    if (!companyByOrg.has(o.oldId)) unknownOrgs.set(o.oldId, (unknownOrgs.get(o.oldId) ?? 0) + 1);
+    if (companyByOrg.has(o.oldId)) continue;
+    const name = pickText(o.data, FIELDS.name);
+    const same = name ? comps.filter((c) => norm(c.name) === norm(name)) : [];
+    if (same.length === 1) companyByOrg.set(o.oldId, same[0]!.id);
+    else unknownOrgs.set(o.oldId, (unknownOrgs.get(o.oldId) ?? 0) + 1);
   }
 
   // Old users: names only, so history can say who did what.
@@ -178,7 +184,8 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
     const name = pickText(r.data, FIELDS.name);
     if (!name) return null;
     const own = (pickText(r.data, FIELDS.ownership) ?? "").toLowerCase();
-    const ownership = /shared|umumiy|умумий/.test(own) ? "shared" : /founder|ta'sis|таъсис/.test(own) ? "founder" : "company";
+    const ownership = r.data.shared === true || /shared|umumiy|умумий/.test(own) ? "shared"
+      : pickText(r.data, ["founder_partner_id"]) || /founder|ta'sis|таъсис/.test(own) ? "founder" : "company";
     const companyId = orgOf(r) ?? null;
     if (ownership === "company" && !companyId) {
       findings.push({ kind: "unknown_company", subject: `account: ${name}`, ok: false, actual: pickText(r.data, FIELDS.org) });

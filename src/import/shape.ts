@@ -1,11 +1,10 @@
 /**
- * EVERY ASSUMPTION ABOUT THE OLD APP'S storage.json LIVES HERE.
+ * EVERY ASSUMPTION ABOUT THE OLD APP'S DATA LIVES HERE.
  *
- * Known (from the rebuild plan and the old app's live data, Dec 5 2026):
- *  - one JSON file; each top-level key is one data type (37 of them), mostly arrays of records;
- *  - Metal Flow's organisation key is "metal-pro".
- * Inferred, to confirm against a real copy of the file before the first nightly run:
- *  - the key names below, the field names below, and the organisation keys "enersi" and "personal".
+ * Since Sep 2026 the old app keeps its data in PostgreSQL (database "enersi", 38 tables in "public").
+ * ops/fetch-legacy.sh turns it into one JSON file, {"<table>": [rows]}, read through a read-only login;
+ * so each table is one data type and each column one field (snake_case). Table and column names were
+ * read from the live database on Dec 29 2026; the older storage.json names stay as fallbacks.
  * Each list gives candidates in order; the first one present wins. Anything not found is reported, never guessed.
  */
 
@@ -13,20 +12,20 @@ export const TYPE_KEYS = {
   organisations: ["organizations", "organisations", "orgs", "companies"],
   users: ["users"],
   partners: ["partners", "counterparties", "contragents", "kontragents"],
-  categories: ["categories", "productCategories", "catalogCategories", "materialCategories"],
-  items: ["products", "items", "catalog", "materials", "nomenclature"],
+  categories: ["catalog_categories", "categories", "productCategories", "catalogCategories", "materialCategories"],
+  items: ["catalog_items", "products", "items", "catalog", "materials", "nomenclature"],
   warehouses: ["warehouses", "stores"],
   projects: ["projects"],
   accounts: ["accounts", "cashAccounts", "cashboxes", "kassas"],
   transactions: ["transactions", "cashTransactions"],
   purchases: ["purchases"],
-  audit: ["auditLog", "audit", "auditLogs", "history", "changeLog"],
+  audit: ["audit_log", "auditLog", "audit", "auditLogs", "history", "changeLog"],
 } as const;
 
 export const FIELDS = {
   id: ["id", "_id", "uuid"],
   name: ["name", "title", "fullName", "full_name", "nomi"],
-  org: ["organizationId", "orgId", "organisationId", "organization", "org", "companyId"],
+  org: ["organization_id", "organizationId", "orgId", "organisationId", "organization", "org", "companyId"],
   taxId: ["inn", "stir", "tin", "taxId", "tax_id"],
   phone: ["phone", "phoneNumber", "tel"],
   address: ["address", "manzil"],
@@ -35,21 +34,21 @@ export const FIELDS = {
   role: ["role", "roles"],
   unit: ["unit", "unitName", "measure", "uom"],
   sku: ["code", "sku", "article"],
-  categoryRef: ["categoryId", "category"],
-  itemRef: ["productId", "itemId", "materialId"],
-  warehouseRef: ["warehouseId", "storeId"],
-  accountRef: ["accountId", "cashAccountId", "kassaId"],
-  partnerRef: ["partnerId", "supplierId", "customerId", "counterpartyId"],
+  categoryRef: ["category_id", "categoryId", "category"],
+  itemRef: ["material_id", "productId", "itemId", "materialId"],
+  warehouseRef: ["warehouse_id", "warehouseId", "storeId"],
+  accountRef: ["account_id", "accountId", "cashAccountId", "kassaId"],
+  partnerRef: ["partner_id", "supplier_id", "partnerId", "supplierId", "customerId", "counterpartyId"],
   amount: ["amount", "sum", "total"],
   direction: ["type", "direction", "kind"],
   accountBalance: ["balance", "currentBalance"],
-  openingBalance: ["openingBalance", "initialBalance"],
+  openingBalance: ["opening_balance", "openingBalance", "initialBalance"],
   accountKind: ["type", "kind", "accountType"],
   ownership: ["ownership", "owner", "scope"],
-  stockQty: ["quantity", "openingQuantity", "stock", "qty"],
+  stockQty: ["opening_quantity", "quantity", "openingQuantity", "stock", "qty"],
   status: ["status"],
-  at: ["createdAt", "timestamp", "date", "at", "time"],
-  userRef: ["userId", "user", "createdBy", "by"],
+  at: ["created_at", "createdAt", "timestamp", "date", "at", "time"],
+  userRef: ["created_by_id", "user_id", "user_name", "userId", "user", "createdBy", "by"],
   entity: ["entity", "collection", "type", "model"],
   recordRef: ["entityId", "recordId", "targetId", "docId"],
   action: ["action", "operation", "op"],
@@ -61,6 +60,8 @@ export const ORG_TO_COMPANY: Record<string, string> = { enersi: "enersi", "metal
 
 /** Words for incoming / outgoing money in transaction `direction` fields. */
 export const INCOMING = ["income", "in", "kirim", "кирим", "receipt", "deposit"];
+/** Statuses of records the old app cancelled: left out of balances and debts. */
+export const CANCELLED = ["cancelled", "canceled", "deleted", "bekor", "бекор"];
 export const OUTGOING = ["expense", "out", "chiqim", "чиқим", "payment", "withdrawal"];
 
 /** Unit spellings seen in Uzbek/Russian data → unit codes in core.units. */
