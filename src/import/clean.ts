@@ -84,7 +84,7 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
   }
 
   // Companies: matched by organisation key; never created by the copy.
-  const comps = await tx.select().from(companies);
+  const comps = (await tx.select().from(companies)).filter((c) => !c.archivedAt);
   const companyByOrg = new Map<string, string>();
   for (const c of comps) if (c.legacyId) companyByOrg.set(c.legacyId, c.id);
   for (const [org, code] of Object.entries(ORG_TO_COMPANY)) {

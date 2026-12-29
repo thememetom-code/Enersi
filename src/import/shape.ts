@@ -55,8 +55,8 @@ export const FIELDS = {
   summary: ["description", "message", "details", "changes"],
 } as const;
 
-/** Old organisation key → new company code. "nfs" is a separate company (owner's answer, 29 Dec 2026). */
-export const ORG_TO_COMPANY: Record<string, string> = { enersi: "enersi", "metal-pro": "metal-flow", personal: "owner", nfs: "nfs" };
+/** Old organisation key → new company code. "nfs" (named "Enersi" in the old app) is ENERSI (NRC): owner's answer, 29 Dec 2026. */
+export const ORG_TO_COMPANY: Record<string, string> = { enersi: "enersi", "metal-pro": "metal-flow", personal: "owner", nfs: "enersi" };
 
 /**
  * The old app gives warehouses no company. Owner's answer (29 Dec 2026), by warehouse name
@@ -91,6 +91,9 @@ export const UNIT_WORDS: Record<string, string> = {
   m3: "m3", "м3": "m3", "м³": "m3", "куб.м": "m3", kub: "m3", куб: "m3",
   l: "l", л: "l", litr: "l", литр: "l",
   soat: "h", соат: "h", час: "h", h: "h",
+  kun: "day", кун: "day", день: "day", сутки: "day", day: "day",
+  xizmat: "service", хизмат: "service", услуга: "service", service: "service",
+  упак: "pack", "упак.": "pack", упаковка: "pack", qadoq: "pack", қадоқ: "pack",
 };
 
 export function pick(row: Record<string, unknown>, names: readonly string[]): unknown {

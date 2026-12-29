@@ -134,6 +134,7 @@ describe("copy taken from the old app's database (one table per type, snake_case
       warehouses: [{ id: "db-w1", name: "Kogon", status: "active" }, { id: "db-w2", name: "Metal Flow - Tsex", status: "active" }, { id: "db-w3", name: "Somewhere", status: "active" }],
       accounts: [
         { id: "db-a1", organization_id: "org-mf", type: "cash", shared: false, closed: false, founder_partner_id: null, name: "DB Kassa", opening_balance: "100.00" },
+        { id: "db-a3", organization_id: "nfs", type: "cash", shared: false, closed: false, founder_partner_id: null, name: "DB NFS Kassa", opening_balance: "0" },
         { id: "db-a2", organization_id: null, type: "bank", shared: true, closed: false, founder_partner_id: null, name: "DB Shared", opening_balance: "0" },
       ],
       transactions: [
@@ -149,6 +150,8 @@ describe("copy taken from the old app's database (one table per type, snake_case
     const f = await findings(r.runId);
     expect(f.of("unknown_company").map((x) => x.subject)).not.toContain("org-mf");
     expect(f.of("unknown_company").map((x) => x.subject)).not.toContain("nfs");
+    const [a3] = await db.select().from(cashAccounts).where(eq(cashAccounts.legacyId, "db-a3"));
+    expect(a3!.companyId).toBe(await companyId(db, "enersi"));
     const bal = Object.fromEntries(f.of("cash_balance").map((x) => [x.subject, Number(x.actual)]));
     expect(bal["DB Kassa"]).toBe(120.5);
     expect(bal["DB Shared"]).toBe(30);
