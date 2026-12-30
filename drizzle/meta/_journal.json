@@ -43,6 +43,13 @@
       "when": 1798527258522,
       "tag": "0005_nfs_is_enersi",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798612320782,
+      "tag": "0006_company_short_name",
+      "breakpoints": true
     }
   ]
 }

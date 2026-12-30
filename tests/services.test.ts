@@ -1,6 +1,7 @@
+import { renameCompany } from "@/domain/companies";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { changeLog, companyDetails, partners } from "@/db/schema";
+import { changeLog, companies, companyDetails, partners } from "@/db/schema";
 import { createCompany, getCompany, listInvestors, setCompanyDetails, createInvestor, setInvestorShare } from "@/domain/companies";
 import { createPartner, decideDuplicate, listDuplicates } from "@/domain/partners";
 import { addConversion, createItem, getItem } from "@/domain/catalog";
@@ -83,5 +84,20 @@ describe("users", () => {
   it("does not let the owner remove their own owner role", async () => {
     const owner = await makeUser(db, [{ company: "enersi", role: "owner" }]);
     await expect(setUserRoles(db, owner.id, owner.id, [])).rejects.toMatchObject({ key: "error.own_owner_role" });
+  });
+});
+
+describe("company short name", () => {
+  it("is saved next to the full name and shown in people's company lists", async () => {
+    const owner = await makeUser(db, [{ company: "metal-flow", role: "owner" }]);
+    const id = await companyId(db, "metal-flow");
+    const [before] = await db.select().from(companies).where(eq(companies.id, id));
+    await renameCompany(db, owner.id, id, "Metal Flow MCHJ", " MF ");
+    const [co] = await db.select().from(companies).where(eq(companies.id, id));
+    expect(co).toMatchObject({ name: "Metal Flow MCHJ", shortName: "MF" });
+    expect((await loadAccess(db, owner.id)).companies.find((c) => c.companyId === id)?.companyName).toBe("MF");
+    await renameCompany(db, owner.id, id, before!.name, "");
+    const [back] = await db.select().from(companies).where(eq(companies.id, id));
+    expect(back!.shortName).toBeNull();
   });
 });

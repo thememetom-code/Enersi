@@ -17,6 +17,8 @@ export const companies = core.table(
     legacyId: text("legacy_id").unique(),
     code: text("code").notNull().unique(),
     name: text("name").notNull(),
+    /** Short name for lists and badges (e.g. "NRC"); the full name is used where it is empty. */
+    shortName: text("short_name"),
     kind: text("kind", { enum: ["company", "owner"] }).notNull().default("company"),
     ...stamps,
   },

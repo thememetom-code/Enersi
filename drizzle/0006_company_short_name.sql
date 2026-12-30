@@ -1,0 +1,1 @@
+ALTER TABLE "core"."companies" ADD COLUMN "short_name" text;

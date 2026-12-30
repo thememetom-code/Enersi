@@ -16,7 +16,7 @@ export async function createCompanyAction(f: FormData) {
 export async function renameCompanyAction(f: FormData) {
   const c = await requireAction("companies", "create");
   const id = str(f, "id");
-  await attempt(`/companies/${id}`, () => svc.renameCompany(getDb(), c.user.id, id, str(f, "name")));
+  await attempt(`/companies/${id}`, () => svc.renameCompany(getDb(), c.user.id, id, str(f, "name"), str(f, "shortName")));
 }
 
 export async function setDetailsAction(f: FormData) {

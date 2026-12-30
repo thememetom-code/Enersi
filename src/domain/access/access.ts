@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db/client";
 import { companies, permissions, roles, userCompanyRoles } from "@/db/schema";
 import { type Action, type Area, MONEY_AREAS } from "./areas";
@@ -14,7 +14,7 @@ export async function loadAccess(db: DbOrTx, userId: string): Promise<Access> {
   const rows = await db
     .select({
       companyId: companies.id,
-      companyName: companies.name,
+      companyName: sql<string>`coalesce(${companies.shortName}, ${companies.name})`,
       companyKind: companies.kind,
       role: roles.code,
       area: permissions.area,

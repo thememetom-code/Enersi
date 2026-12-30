@@ -34,7 +34,8 @@ export default async function CompanyPage({ params, searchParams }: { params: Pr
         <Card>
           <form action={renameCompanyAction} className="flex flex-wrap gap-4 items-end">
             <input type="hidden" name="id" value={co.id} />
-            <Field label={t("common.name")} className="flex-1 min-w-[240px]"><Input name="name" defaultValue={co.name} required /></Field>
+            <Field label={t("companies.full_name")} className="flex-1 min-w-[240px]"><Input name="name" defaultValue={co.name} required /></Field>
+            <Field label={t("companies.short_name")} hint={t("companies.short_name_hint")} className="w-48"><Input name="shortName" defaultValue={co.shortName ?? ""} maxLength={40} /></Field>
             <Button>{t("common.save")}</Button>
           </form>
         </Card>

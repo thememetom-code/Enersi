@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { type Db, type Tx, withActor } from "@/db/client";
 import { companies, companyBankAccounts, companyDetails, groups, investorShares, investors } from "@/db/schema";
 import { UserError } from "./errors";
@@ -35,9 +35,11 @@ export async function createCompany(db: Db, actorId: string, input: { name: stri
   });
 }
 
-export async function renameCompany(db: Db, actorId: string, id: string, name: string) {
+export async function renameCompany(db: Db, actorId: string, id: string, name: string, shortName?: string) {
   if (!name.trim()) throw new UserError("error.invalid");
-  await withActor(db, { userId: actorId }, (tx) => tx.update(companies).set({ name: name.trim() }).where(eq(companies.id, id)));
+  const short = shortName?.trim() || null;
+  if (short && short.length > 40) throw new UserError("error.invalid");
+  await withActor(db, { userId: actorId }, (tx) => tx.update(companies).set({ name: name.trim(), shortName: short }).where(eq(companies.id, id)));
 }
 
 /** New legal details from a date. The previous version ends that day (end dates are exclusive), so past values stay. */
@@ -88,7 +90,7 @@ export async function closeBankAccount(db: Db, actorId: string, id: string, vali
 export async function listInvestors(db: Db) {
   const list = await db.select().from(investors).orderBy(asc(investors.fullName));
   const shares = await db
-    .select({ s: investorShares, companyName: companies.name })
+    .select({ s: investorShares, companyName: sql<string>`coalesce(${companies.shortName}, ${companies.name})` })
     .from(investorShares)
     .innerJoin(companies, eq(companies.id, investorShares.companyId))
     .where(isNull(investorShares.archivedAt))

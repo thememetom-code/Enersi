@@ -30,7 +30,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           <tbody>
             {companies.map((co) => (
               <tr key={co.id}>
-                <th scope="row"><Link href={`/companies/${co.id}`}>{co.name}</Link></th>
+                <th scope="row"><Link href={`/companies/${co.id}`}>{co.shortName ?? co.name}</Link>{co.shortName && <span className="block text-xs text-muted font-normal">{co.name}</span>}</th>
                 <td><Badge tone={co.kind === "owner" ? "amber" : "blue"}>{t(co.kind === "owner" ? "companies.kind_owner" : "companies.kind_company")}</Badge></td>
                 <td className="text-ink-2">{co.details?.legalForm ?? "—"}</td>
                 <td className="num">{co.details?.taxId ?? <span className="text-muted">{t("companies.no_details")}</span>}</td>

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Db, withActor } from "@/db/client";
 import { companies, legacyUsers, permissions, roles, signInEvents, userCompanyRoles, users } from "@/db/schema";
@@ -110,7 +110,7 @@ export async function setPreferences(db: Db, userId: string, prefs: { locale?: "
 export async function listUsers(db: Db) {
   const list = await db.select().from(users).orderBy(asc(users.fullName));
   const grants = await db
-    .select({ userId: userCompanyRoles.userId, companyId: companies.id, companyName: companies.name, roleId: roles.id, roleCode: roles.code, roleName: roles.name })
+    .select({ userId: userCompanyRoles.userId, companyId: companies.id, companyName: sql<string>`coalesce(${companies.shortName}, ${companies.name})`, roleId: roles.id, roleCode: roles.code, roleName: roles.name })
     .from(userCompanyRoles)
     .innerJoin(companies, eq(companies.id, userCompanyRoles.companyId))
     .innerJoin(roles, eq(roles.id, userCompanyRoles.roleId))
