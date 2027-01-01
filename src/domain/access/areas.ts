@@ -1,7 +1,7 @@
 /** Areas of the app. Rights are kept per role and area in core.permissions. */
 export const AREAS = [
   "users", "companies", "partners", "catalog", "history", "imports", "settings",
-  "reports", "cash", "purchasing", "warehouse", "projects", "production", "payroll", "investor_reports",
+  "reports", "cash", "official", "reconciliation", "purchasing", "warehouse", "projects", "production", "payroll", "investor_reports",
 ] as const;
 export type Area = (typeof AREAS)[number];
 

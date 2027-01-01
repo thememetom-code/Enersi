@@ -33,7 +33,7 @@ First checked on 1 January 2027 against `docs/plan.md`, the rebuild plan copied 
 
    These are built with the first documents, in stage 3, because no documents exist yet. Today's rights per role and area are view, create, approve and change-approved.
 3. **Telegram approvals.** Requests go to the project head and the company head, the first decision counts, and each head approves only their share. This needs a link between a Telegram account and a user, and comes with purchasing (stage 4). The project head needed for it is in place now.
-4. **Rights for the management module, the official module and the reconciliation view.** These come with stage 3.
+4. **Rights for the management module, the official module and the reconciliation view.** Added in stage 3 (the `official` and `reconciliation` areas).
 5. **Sheet sizes and part sizes in recipes.** These come with production (stage 6).
 
 ## Lists: search, filters, export, import (1 January 2027)
@@ -54,9 +54,41 @@ Left out on purpose: the partner duplicates and catalog unit problems queues (sh
 
 Still to do: the cash pages on the stage 3 branch (ledger, loans, openings, debts between companies, bank lines) get the same tools before that branch is merged. Every export is logged in `core.data_exports`; there is no page that shows the log yet.
 
+## Stage 3 (cash), first part — on branch `stage3/cash`, not released
+
+Started on 1 January 2027 at the owner's request, before the two conditions above were met, so it is built and tested but **not in use**. The cash pages say so on screen.
+
+| Plan asks for | Now in the app |
+| --- | --- |
+| A cash ledger per kassa and bank account, dated by the day money moved | **Касса ва банк** page. Each account has its own ledger with the balance after each entry. Balances are only sums of entries |
+| Fixed entry kinds, each with its own link | Customer payment in and supplier payment out need a partner; expense and other income need a type; salary needs who was paid; a transfer needs the other account |
+| Every cost has a destination | An expense needs a project or an internal cost centre, and the entry type must allow that place. "Other" types need a comment |
+| A transfer is one document that moves both sides | Both sides are entered, approved and cancelled together |
+| Drafts, approval, cancelling with a reason and reversal | An entry starts as a draft and counts once approved. An approved entry never changes: cancelling it adds a reversal entry dated today, so closed days stay as they were. The database enforces this too |
+| Maker and checker | When an approval rule for cash covers the amount, the person who entered an entry can't approve it |
+| Daily count and close | The cashier enters the counted amount; a difference needs a note. A close locks every entry of that account up to that day, in the database too. Reopening needs a reason, newest close first, and is recorded |
+| A kassa shared by several companies | Every entry picks one of the kassa's companies, and the page shows each company's share. A company below zero is flagged as having spent another company's cash |
+| Project balances | Money received and paid per project, and the balance |
+| Official status and the reconciliation view | **Ҳужжатлар назорати** page. It lists every approved record not yet posted, each posted record whose official amount differs, and each official entry with no management record, with totals by company and month. Statuses: documents pending (due date and who brings them), no documents, posted, and not for official books (accountant only, reason required) |
+| Official entries as linked records | Posting makes an official entry with its own amount, date, debit and credit account and document, linked to the record. Official-only entries need a reason. An entry with no management record stays listed until one is linked or the accountant marks it official only. Cancelling an official entry puts its records back in the list |
+| Rights | Two new areas on the roles page: official accounting, and the reconciliation view, set as in the plan's permissions table |
+
+Still open in stage 3:
+
+1. **Going live needs a decision from the owner.** Each record has one home at a time, so cash can't be entered in both apps. The plan says the old app's cash screens become read-only, but that is a change to the old app, which is not allowed. The other way is that the team simply stops entering cash in the old app on an agreed day.
+2. **Opening balances** on the go-live day, from the old app's cash balances, or copying the old cash history in.
+3. **Loans between projects** and the workshop's balance: the loan record, approval, due dates, and the check that stops a project going below zero.
+4. **Debts between companies**, settled monthly, as their own records (today the page only shows the negative share).
+5. **Receipts matched to customer bills and payments from the payment queue.** These need bills and purchases, which come in stages 4 and 5.
+6. **Bank statement import** and matching. Unmatched lines will become official entries with no management record.
+7. **The monthly bridge** from management profit to official profit. It needs the charts of accounts and the official profit and loss.
+8. **Telegram alerts** for records still pending after the agreed number of days, which the accountant has to set.
+9. **Editing a draft.** Today a draft is cancelled and entered again.
+10. **Warning before a kassa goes below zero.** It is left out until opening balances are in, or every payment would be refused.
+
 ## Stage 2 (database and copy)
 
-- **Official status** (posted, documents pending, no documents) goes on each money record when the cash tables are built in stage 3, so nothing has to be rebuilt.
+- **Official status** is on each cash entry (stage 3 above).
 - **Copy source:** the plan still says the copy reads `storage.json`. The old app now uses PostgreSQL, and the nightly copy reads that database read-only. **The plan needs this fix, not the code.**
 - **Balances match:** the import compares cash balances and partner debts for reference only. They become pass/fail once stage 3 has ledgers.
 - **Off-server backup:** backups run, but they stay on the server until the storage bucket is set up.

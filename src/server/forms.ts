@@ -8,6 +8,10 @@ const DB_RULES: [RegExp, string][] = [
   [/base unit/, "catalog.base_unit_fixed"],
   [/import batch is fixed|export record is fixed/, "io.fixed"],
   [/fixed once set/, "error.factor"],
+  [/day is closed/, "cash.day_closed"],
+  [/approved cash entry is fixed/, "cash.entry_fixed"],
+  [/account's companies/, "cash.wrong_company"],
+  [/official entry is fixed/, "rec.official_fixed"],
 ];
 
 /**

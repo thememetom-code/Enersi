@@ -78,6 +78,20 @@
       "when": 1798800321906,
       "tag": "0010_lists_io_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798801493450,
+      "tag": "0011_stage3_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798801493963,
+      "tag": "0012_stage3_rules",
+      "breakpoints": true
     }
   ]
 }

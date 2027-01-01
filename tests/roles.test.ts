@@ -9,21 +9,21 @@ const db = testDb();
 
 /** Pages each role should see, given a role in Metal Flow only. */
 const EXPECTED: Record<string, string[]> = {
-  owner: ["/companies", "/partners", "/projects", "/catalog", "/lists", "/users", "/history", "/imports"],
-  accountant: ["/companies", "/partners", "/projects", "/catalog", "/lists", "/history", "/imports"],
-  cashier: ["/partners", "/lists"],
+  owner: ["/companies", "/partners", "/projects", "/catalog", "/cash", "/reconciliation", "/lists", "/users", "/history", "/imports"],
+  accountant: ["/companies", "/partners", "/projects", "/catalog", "/cash", "/reconciliation", "/lists", "/history", "/imports"],
+  cashier: ["/partners", "/cash", "/reconciliation", "/lists"],
   warehouse: ["/catalog"],
   purchaser: ["/partners", "/catalog"],
   production_manager: ["/projects", "/catalog"],
   workshop_head: ["/catalog"],
-  project_manager: ["/partners", "/projects", "/catalog"],
+  project_manager: ["/partners", "/projects", "/catalog", "/reconciliation"],
   timekeeper: [],
   material_accountant: ["/catalog"],
   foreman: ["/projects"],
   hr: [],
   investor: [],
   brigade_leader: ["/projects"],
-  director: ["/companies", "/partners", "/projects", "/catalog", "/lists"],
+  director: ["/companies", "/partners", "/projects", "/catalog", "/cash", "/reconciliation", "/lists"],
   staff: [],
 };
 

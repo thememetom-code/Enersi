@@ -1,0 +1,129 @@
+CREATE TABLE "core"."cash_day_closes" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"cash_account_id" uuid NOT NULL,
+	"day" date NOT NULL,
+	"expected" numeric(20, 2) NOT NULL,
+	"counted" numeric(20, 2) NOT NULL,
+	"difference" numeric(20, 2) GENERATED ALWAYS AS (counted - expected) STORED NOT NULL,
+	"note" text,
+	"closed_by" uuid,
+	"reopened_at" timestamp with time zone,
+	"reopened_by" uuid,
+	"reopen_reason" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"archived_at" timestamp with time zone,
+	CONSTRAINT "cash_day_closes_diff_note_ck" CHECK ("core"."cash_day_closes"."counted" = "core"."cash_day_closes"."expected" or coalesce(btrim("core"."cash_day_closes"."note"), '') <> ''),
+	CONSTRAINT "cash_day_closes_reopen_ck" CHECK ("core"."cash_day_closes"."reopened_at" is null or coalesce(btrim("core"."cash_day_closes"."reopen_reason"), '') <> '')
+);
+--> statement-breakpoint
+CREATE TABLE "core"."cash_entries" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"legacy_id" text,
+	"company_id" uuid NOT NULL,
+	"cash_account_id" uuid NOT NULL,
+	"entry_date" date NOT NULL,
+	"kind" text NOT NULL,
+	"amount" numeric(20, 2) NOT NULL,
+	"signed_amount" numeric(20, 2) GENERATED ALWAYS AS (case when kind in ('customer_in','transfer_in','founder_in','other_income') then amount else -amount end * case when reversal_of_id is null then 1 else -1 end) STORED NOT NULL,
+	"partner_id" uuid,
+	"entry_type_id" uuid,
+	"project_id" uuid,
+	"cost_centre_id" uuid,
+	"counter_account_id" uuid,
+	"transfer_id" uuid,
+	"payee" text,
+	"comment" text,
+	"status" text DEFAULT 'draft' NOT NULL,
+	"created_by" uuid,
+	"approved_by" uuid,
+	"approved_at" timestamp with time zone,
+	"cancelled_by" uuid,
+	"cancelled_at" timestamp with time zone,
+	"cancel_reason" text,
+	"reversal_of_id" uuid,
+	"official_status" text DEFAULT 'no_documents' NOT NULL,
+	"doc_due_date" date,
+	"doc_responsible_id" uuid,
+	"official_note" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"archived_at" timestamp with time zone,
+	CONSTRAINT "cash_entries_legacy_id_unique" UNIQUE("legacy_id"),
+	CONSTRAINT "cash_entries_amount_ck" CHECK ("core"."cash_entries"."amount" > 0),
+	CONSTRAINT "cash_entries_kind_ck" CHECK ("core"."cash_entries"."kind" in ('customer_in','supplier_out','expense','salary','transfer_in','transfer_out','founder_in','founder_out','other_income')),
+	CONSTRAINT "cash_entries_status_ck" CHECK ("core"."cash_entries"."status" in ('draft','approved','cancelled')),
+	CONSTRAINT "cash_entries_official_ck" CHECK ("core"."cash_entries"."official_status" in ('posted','documents_pending','no_documents','not_official')),
+	CONSTRAINT "cash_entries_not_official_ck" CHECK ("core"."cash_entries"."official_status" <> 'not_official' or coalesce(btrim("core"."cash_entries"."official_note"), '') <> ''),
+	CONSTRAINT "cash_entries_pending_ck" CHECK ("core"."cash_entries"."official_status" <> 'documents_pending' or "core"."cash_entries"."doc_due_date" is not null),
+	CONSTRAINT "cash_entries_cancel_ck" CHECK ("core"."cash_entries"."status" <> 'cancelled' or coalesce(btrim("core"."cash_entries"."cancel_reason"), '') <> ''),
+	CONSTRAINT "cash_entries_one_dest_ck" CHECK ("core"."cash_entries"."project_id" is null or "core"."cash_entries"."cost_centre_id" is null),
+	CONSTRAINT "cash_entries_partner_ck" CHECK ("core"."cash_entries"."kind" not in ('customer_in','supplier_out') or "core"."cash_entries"."partner_id" is not null),
+	CONSTRAINT "cash_entries_type_ck" CHECK (("core"."cash_entries"."kind" in ('expense','other_income')) = ("core"."cash_entries"."entry_type_id" is not null)),
+	CONSTRAINT "cash_entries_expense_dest_ck" CHECK ("core"."cash_entries"."kind" <> 'expense' or "core"."cash_entries"."project_id" is not null or "core"."cash_entries"."cost_centre_id" is not null),
+	CONSTRAINT "cash_entries_transfer_ck" CHECK (("core"."cash_entries"."kind" in ('transfer_in','transfer_out')) = ("core"."cash_entries"."transfer_id" is not null and "core"."cash_entries"."counter_account_id" is not null)),
+	CONSTRAINT "cash_entries_counter_ck" CHECK ("core"."cash_entries"."counter_account_id" is null or "core"."cash_entries"."counter_account_id" <> "core"."cash_entries"."cash_account_id")
+);
+--> statement-breakpoint
+CREATE TABLE "core"."official_entries" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"company_id" uuid NOT NULL,
+	"entry_date" date NOT NULL,
+	"amount" numeric(20, 2) NOT NULL,
+	"debit_account" text,
+	"credit_account" text,
+	"document_ref" text,
+	"description" text,
+	"kind" text NOT NULL,
+	"reason" text,
+	"status" text DEFAULT 'posted' NOT NULL,
+	"cancel_reason" text,
+	"created_by" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"archived_at" timestamp with time zone,
+	CONSTRAINT "official_entries_amount_ck" CHECK ("core"."official_entries"."amount" > 0),
+	CONSTRAINT "official_entries_kind_ck" CHECK ("core"."official_entries"."kind" in ('linked','official_only','unmatched')),
+	CONSTRAINT "official_entries_status_ck" CHECK ("core"."official_entries"."status" in ('posted','cancelled')),
+	CONSTRAINT "official_entries_reason_ck" CHECK ("core"."official_entries"."kind" <> 'official_only' or coalesce(btrim("core"."official_entries"."reason"), '') <> ''),
+	CONSTRAINT "official_entries_cancel_ck" CHECK ("core"."official_entries"."status" <> 'cancelled' or coalesce(btrim("core"."official_entries"."cancel_reason"), '') <> '')
+);
+--> statement-breakpoint
+CREATE TABLE "core"."official_links" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"official_entry_id" uuid NOT NULL,
+	"cash_entry_id" uuid NOT NULL,
+	"amount" numeric(20, 2) NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"archived_at" timestamp with time zone,
+	CONSTRAINT "official_links_amount_ck" CHECK ("core"."official_links"."amount" > 0)
+);
+--> statement-breakpoint
+ALTER TABLE "core"."cash_day_closes" ADD CONSTRAINT "cash_day_closes_cash_account_id_cash_accounts_id_fk" FOREIGN KEY ("cash_account_id") REFERENCES "core"."cash_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_day_closes" ADD CONSTRAINT "cash_day_closes_closed_by_users_id_fk" FOREIGN KEY ("closed_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_day_closes" ADD CONSTRAINT "cash_day_closes_reopened_by_users_id_fk" FOREIGN KEY ("reopened_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_company_id_companies_id_fk" FOREIGN KEY ("company_id") REFERENCES "core"."companies"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_cash_account_id_cash_accounts_id_fk" FOREIGN KEY ("cash_account_id") REFERENCES "core"."cash_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_partner_id_partners_id_fk" FOREIGN KEY ("partner_id") REFERENCES "core"."partners"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_entry_type_id_cash_entry_types_id_fk" FOREIGN KEY ("entry_type_id") REFERENCES "core"."cash_entry_types"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "core"."projects"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_cost_centre_id_cost_centres_id_fk" FOREIGN KEY ("cost_centre_id") REFERENCES "core"."cost_centres"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_counter_account_id_cash_accounts_id_fk" FOREIGN KEY ("counter_account_id") REFERENCES "core"."cash_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_cancelled_by_users_id_fk" FOREIGN KEY ("cancelled_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_reversal_of_id_cash_entries_id_fk" FOREIGN KEY ("reversal_of_id") REFERENCES "core"."cash_entries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."cash_entries" ADD CONSTRAINT "cash_entries_doc_responsible_id_users_id_fk" FOREIGN KEY ("doc_responsible_id") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."official_entries" ADD CONSTRAINT "official_entries_company_id_companies_id_fk" FOREIGN KEY ("company_id") REFERENCES "core"."companies"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."official_entries" ADD CONSTRAINT "official_entries_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."official_links" ADD CONSTRAINT "official_links_official_entry_id_official_entries_id_fk" FOREIGN KEY ("official_entry_id") REFERENCES "core"."official_entries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."official_links" ADD CONSTRAINT "official_links_cash_entry_id_cash_entries_id_fk" FOREIGN KEY ("cash_entry_id") REFERENCES "core"."cash_entries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "cash_day_closes_active_ux" ON "core"."cash_day_closes" USING btree ("cash_account_id","day") WHERE "core"."cash_day_closes"."reopened_at" is null;--> statement-breakpoint
+CREATE INDEX "cash_entries_account_date_ix" ON "core"."cash_entries" USING btree ("cash_account_id","entry_date");--> statement-breakpoint
+CREATE INDEX "cash_entries_project_ix" ON "core"."cash_entries" USING btree ("project_id");--> statement-breakpoint
+CREATE INDEX "cash_entries_official_ix" ON "core"."cash_entries" USING btree ("official_status");--> statement-breakpoint
+CREATE UNIQUE INDEX "cash_entries_one_reversal_ux" ON "core"."cash_entries" USING btree ("reversal_of_id");--> statement-breakpoint
+CREATE INDEX "official_entries_company_date_ix" ON "core"."official_entries" USING btree ("company_id","entry_date");--> statement-breakpoint
+CREATE UNIQUE INDEX "official_links_pair_ux" ON "core"."official_links" USING btree ("official_entry_id","cash_entry_id");--> statement-breakpoint
+CREATE INDEX "official_links_cash_ix" ON "core"."official_links" USING btree ("cash_entry_id");
