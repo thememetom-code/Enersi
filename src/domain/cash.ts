@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { type Db, type DbOrTx, withActor } from "@/db/client";
 import {
-  CASH_KINDS, type CashKind, approvalRules, cashAccountCompanies, cashAccounts, cashDayCloses, cashEntries, cashEntryTypes,
+  CASH_KINDS, type CashKind, approvalRules, bankLines, cashAccountCompanies, cashAccounts, cashDayCloses, cashEntries, cashEntryTypes,
   companies, costCentres, partners, projects, users,
 } from "@/db/schema";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -292,6 +292,8 @@ export async function cancelEntry(db: Db, actorId: string, id: string, reason: s
     const approved = sides[0]!.status === "approved";
     await tx.update(cashEntries).set({ status: "cancelled", cancelledBy: actorId, cancelledAt: new Date(), cancelReason: why })
       .where(inArray(cashEntries.id, sides.map((e) => e.id)));
+    // The bank's line still happened: it waits for the right record again.
+    await tx.update(bankLines).set({ status: "unmatched", cashEntryId: null, matchedBy: null }).where(inArray(bankLines.cashEntryId, sides.map((e) => e.id)));
     if (!approved) return;
     const transferId = sides[0]!.transferId ? randomUUID() : null;
     await tx.insert(cashEntries).values(sides.map((e) => ({

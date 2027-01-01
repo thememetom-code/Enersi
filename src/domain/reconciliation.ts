@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type Db, withActor } from "@/db/client";
-import { cashAccounts, cashEntries, cashEntryTypes, companies, costCentres, officialEntries, officialLinks, partners, projects, users } from "@/db/schema";
+import { bankLines, cashAccounts, cashEntries, cashEntryTypes, companies, costCentres, officialEntries, officialLinks, partners, projects, users } from "@/db/schema";
 import { money, sumMoney, today } from "./cash";
 import { UserError } from "./errors";
 
@@ -21,7 +21,7 @@ const postedSum = sql<string>`(
 
 export type GapKind = "documents_pending" | "no_documents" | "difference" | "management_missing";
 export type Gap = {
-  gap: GapKind; id: string; source: "cash" | "official"; companyId: string; companyName: string; date: string; amount: string;
+  gap: GapKind; id: string; source: "cash" | "official" | "bank"; accountId?: string; companyId: string; companyName: string; date: string; amount: string;
   ageDays: number; kind: string; accountName: string | null; projectName: string | null; partnerOrNote: string | null;
   dueDate: string | null; overdue: boolean; responsibleName: string | null; posted: string | null; difference: string | null;
 };
@@ -86,6 +86,19 @@ export async function gaps(db: Db, companyIds: string[]): Promise<Gap[]> {
       amount: r.o.amount, ageDays: Math.max(0, Math.round((Date.parse(now) - Date.parse(r.o.entryDate)) / 86_400_000)), kind: "unmatched",
       accountName: null, projectName: null, partnerOrNote: r.o.description ?? r.o.documentRef, dueDate: null, overdue: false, responsibleName: null,
       posted: null, difference: null,
+    });
+  }
+  // Bank lines nobody has recorded yet, or recorded only as a draft: the bank says money moved.
+  const lines = await db.select({ l: bankLines, companyId: cashAccounts.companyId, accountName: cashAccounts.name, companyName: sql<string>`coalesce(${companies.shortName}, ${companies.name})` })
+    .from(bankLines).innerJoin(cashAccounts, eq(cashAccounts.id, bankLines.cashAccountId)).innerJoin(companies, eq(companies.id, cashAccounts.companyId))
+    .leftJoin(cashEntries, eq(cashEntries.id, bankLines.cashEntryId))
+    .where(and(inArray(cashAccounts.companyId, companyIds), sql`(${bankLines.status} = 'unmatched' or (${bankLines.status} = 'matched' and ${cashEntries.status} = 'draft'))`));
+  for (const r of lines) {
+    out.push({
+      gap: "management_missing", id: r.l.id, source: "bank", accountId: r.l.cashAccountId, companyId: r.companyId!, companyName: r.companyName, date: r.l.lineDate,
+      amount: r.l.amount, ageDays: Math.max(0, Math.round((Date.parse(now) - Date.parse(r.l.lineDate)) / 86_400_000)), kind: r.l.direction === "in" ? "bank_in" : "bank_out",
+      accountName: r.accountName, projectName: null, partnerOrNote: [r.l.counterpartyName, r.l.purpose].filter(Boolean).join(" · ") || null,
+      dueDate: null, overdue: false, responsibleName: null, posted: null, difference: null,
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));

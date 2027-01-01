@@ -13,6 +13,7 @@ const DB_RULES: [RegExp, string][] = [
   [/account's companies/, "cash.wrong_company"],
   [/official entry is fixed/, "rec.official_fixed"],
   [/approved loan is fixed|loan repayment is fixed/, "loan.fixed"],
+  [/bank statement( line)? is fixed/, "bank.fixed"],
 ];
 
 /**

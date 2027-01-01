@@ -4,6 +4,7 @@ import { Badge, Card, Empty, Flash, LinkButton, PageHeader, TableWrap } from "@/
 import { getDb } from "@/db/client";
 import { visibleCompanyIds } from "@/domain/access/access";
 import { listBalances } from "@/domain/balances";
+import { lineCounts } from "@/domain/bank/statements";
 import { listAccounts } from "@/domain/cash";
 import { formatDate, formatMoney } from "@/lib/format";
 import { requirePage } from "@/server/auth";
@@ -16,7 +17,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const { t } = c;
   const db = getDb();
   const ids = visibleCompanyIds(c.access, "cash");
-  const [accounts, balances] = await Promise.all([listAccounts(db, ids), listBalances(db, ids)]);
+  const [accounts, balances, bank] = await Promise.all([listAccounts(db, ids), listBalances(db, ids), lineCounts(db)]);
 
   return (
     <Shell c={c} active="/cash">
@@ -37,6 +38,9 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
                 <tr key={a.id}>
                   <th scope="row">
                     <Link href={`/cash/${a.id}`}>{a.name}</Link> <Badge>{t(`cash.kind.${a.kind}` as never)}</Badge>
+                    {(bank.get(a.id)?.unmatched ?? 0) > 0 && (
+                      <div className="text-xs mt-1"><Link href={`/cash/${a.id}/bank`} className="text-bad">{t("bank.unmatched_count", { n: String(bank.get(a.id)!.unmatched) })}</Link></div>
+                    )}
                     {a.shares.length > 0 && (
                       <ul className="m-0 mt-1.5 p-0 list-none text-xs font-medium text-ink-2">
                         {a.shares.map((s) => (

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { and, asc, isNull } from "drizzle-orm";
 import { Shell } from "@/components/shell";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
@@ -74,6 +75,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
                   <td>
                     <Badge tone={GAP_TONE[g.gap]}>{t(`rec.g.${g.gap}` as never)}</Badge>
                     {g.source === "cash" && <div className="text-xs text-muted mt-1">{t(`cash.k.${g.kind}` as never)}</div>}
+                    {g.source === "bank" && <div className="text-xs mt-1"><Link href={`/cash/${g.accountId}/bank`}>{t(`rec.${g.kind}` as never)}</Link></div>}
                   </td>
                   <td className="text-sm">
                     {[g.accountName, g.projectName].filter(Boolean).join(" · ") || "—"}

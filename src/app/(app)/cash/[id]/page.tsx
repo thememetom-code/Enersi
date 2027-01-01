@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/shell";
-import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
+import { Badge, Button, Card, Empty, Field, Flash, Input, LinkButton, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { can, visibleCompanyIds } from "@/domain/access/access";
 import { SINGLE_KINDS, balanceOf, entryFormLists, getAccount, ledger, listAccounts, listCloses, today } from "@/domain/cash";
@@ -49,7 +49,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   return (
     <Shell c={c} active="/cash">
       <PageHeader title={me.name} subtitle={<>{t(`cash.kind.${me.kind}` as never)} · {me.companyNames.join(", ")} · {t("cash.balance")}: <b className={neg(balance) ? "text-bad" : "text-ink"}>{formatMoney(balance)}</b></>}
-        actions={<Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link>} />
+        actions={<>{(me.kind === "bank" || me.kind === "card") && <LinkButton href={`/cash/${id}/bank`}>{t("bank.open")}</LinkButton>}<Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link></>} />
       <Flash {...flashFrom(t as never, sp)} />
 
       <Card title={t("cash.ledger")} flush>

@@ -1,6 +1,6 @@
 {
-  "id": "9b023330-fbda-4036-88c1-97a60c7ba299",
-  "prevId": "32e3774a-4a84-43bc-91d5-ad23dc878aa5",
+  "id": "017f236d-410f-4683-8727-399762e58e92",
+  "prevId": "65b353b4-e332-4331-815d-ac818d6d47e4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1678,6 +1678,12 @@
           "notNull": true,
           "default": "'company'"
         },
+        "bank_account_number": {
+          "name": "bank_account_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1699,7 +1705,23 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "cash_accounts_bank_number_ux": {
+          "name": "cash_accounts_bank_number_ux",
+          "columns": [
+            {
+              "expression": "bank_account_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
         "cash_accounts_company_id_companies_id_fk": {
           "name": "cash_accounts_company_id_companies_id_fk",
@@ -5401,6 +5423,465 @@
         "project_loans_cancel_ck": {
           "name": "project_loans_cancel_ck",
           "value": "\"core\".\"project_loans\".\"status\" <> 'cancelled' or coalesce(btrim(\"core\".\"project_loans\".\"cancel_reason\"), '') <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "core.bank_imports": {
+      "name": "bank_imports",
+      "schema": "core",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "cash_account_id": {
+          "name": "cash_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_hash": {
+          "name": "file_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format": {
+          "name": "format",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period_from": {
+          "name": "period_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period_to": {
+          "name": "period_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_balance": {
+          "name": "opening_balance",
+          "type": "numeric(20, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closing_balance": {
+          "name": "closing_balance",
+          "type": "numeric(20, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "line_count": {
+          "name": "line_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_lines": {
+          "name": "new_lines",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_by": {
+          "name": "uploaded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "bank_imports_file_ux": {
+          "name": "bank_imports_file_ux",
+          "columns": [
+            {
+              "expression": "cash_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "file_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "bank_imports_cash_account_id_cash_accounts_id_fk": {
+          "name": "bank_imports_cash_account_id_cash_accounts_id_fk",
+          "tableFrom": "bank_imports",
+          "columnsFrom": [
+            "cash_account_id"
+          ],
+          "tableTo": "cash_accounts",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "bank_imports_uploaded_by_users_id_fk": {
+          "name": "bank_imports_uploaded_by_users_id_fk",
+          "tableFrom": "bank_imports",
+          "columnsFrom": [
+            "uploaded_by"
+          ],
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bank_imports_format_ck": {
+          "name": "bank_imports_format_ck",
+          "value": "\"core\".\"bank_imports\".\"format\" in ('1c','table')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "core.bank_lines": {
+      "name": "bank_lines",
+      "schema": "core",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "import_id": {
+          "name": "import_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cash_account_id": {
+          "name": "cash_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "line_date": {
+          "name": "line_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(20, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signed_amount": {
+          "name": "signed_amount",
+          "type": "numeric(20, 2)",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "type": "stored",
+            "as": "case when direction = 'in' then amount else -amount end"
+          }
+        },
+        "doc_number": {
+          "name": "doc_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterparty_name": {
+          "name": "counterparty_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterparty_tax_id": {
+          "name": "counterparty_tax_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counterparty_account": {
+          "name": "counterparty_account",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "line_hash": {
+          "name": "line_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partner_id": {
+          "name": "partner_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unmatched'"
+        },
+        "cash_entry_id": {
+          "name": "cash_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "matched_by": {
+          "name": "matched_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ignore_reason": {
+          "name": "ignore_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "bank_lines_once_ux": {
+          "name": "bank_lines_once_ux",
+          "columns": [
+            {
+              "expression": "cash_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "line_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "bank_lines_entry_ux": {
+          "name": "bank_lines_entry_ux",
+          "columns": [
+            {
+              "expression": "cash_entry_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "bank_lines_status_ix": {
+          "name": "bank_lines_status_ix",
+          "columns": [
+            {
+              "expression": "cash_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "bank_lines_import_id_bank_imports_id_fk": {
+          "name": "bank_lines_import_id_bank_imports_id_fk",
+          "tableFrom": "bank_lines",
+          "columnsFrom": [
+            "import_id"
+          ],
+          "tableTo": "bank_imports",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "bank_lines_cash_account_id_cash_accounts_id_fk": {
+          "name": "bank_lines_cash_account_id_cash_accounts_id_fk",
+          "tableFrom": "bank_lines",
+          "columnsFrom": [
+            "cash_account_id"
+          ],
+          "tableTo": "cash_accounts",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "bank_lines_partner_id_partners_id_fk": {
+          "name": "bank_lines_partner_id_partners_id_fk",
+          "tableFrom": "bank_lines",
+          "columnsFrom": [
+            "partner_id"
+          ],
+          "tableTo": "partners",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "bank_lines_cash_entry_id_cash_entries_id_fk": {
+          "name": "bank_lines_cash_entry_id_cash_entries_id_fk",
+          "tableFrom": "bank_lines",
+          "columnsFrom": [
+            "cash_entry_id"
+          ],
+          "tableTo": "cash_entries",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "bank_lines_matched_by_users_id_fk": {
+          "name": "bank_lines_matched_by_users_id_fk",
+          "tableFrom": "bank_lines",
+          "columnsFrom": [
+            "matched_by"
+          ],
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bank_lines_amount_ck": {
+          "name": "bank_lines_amount_ck",
+          "value": "\"core\".\"bank_lines\".\"amount\" > 0"
+        },
+        "bank_lines_direction_ck": {
+          "name": "bank_lines_direction_ck",
+          "value": "\"core\".\"bank_lines\".\"direction\" in ('in','out')"
+        },
+        "bank_lines_status_ck": {
+          "name": "bank_lines_status_ck",
+          "value": "\"core\".\"bank_lines\".\"status\" in ('unmatched','matched','ignored')"
+        },
+        "bank_lines_matched_ck": {
+          "name": "bank_lines_matched_ck",
+          "value": "(\"core\".\"bank_lines\".\"status\" = 'matched') = (\"core\".\"bank_lines\".\"cash_entry_id\" is not null)"
+        },
+        "bank_lines_ignored_ck": {
+          "name": "bank_lines_ignored_ck",
+          "value": "\"core\".\"bank_lines\".\"status\" <> 'ignored' or coalesce(btrim(\"core\".\"bank_lines\".\"ignore_reason\"), '') <> ''"
         }
       },
       "isRLSEnabled": false

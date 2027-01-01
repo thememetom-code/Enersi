@@ -150,6 +150,55 @@ CREATE TABLE "core"."project_loans" (
 	CONSTRAINT "project_loans_cancel_ck" CHECK ("core"."project_loans"."status" <> 'cancelled' or coalesce(btrim("core"."project_loans"."cancel_reason"), '') <> '')
 );
 --> statement-breakpoint
+CREATE TABLE "core"."bank_imports" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"cash_account_id" uuid NOT NULL,
+	"file_name" text NOT NULL,
+	"file_hash" text NOT NULL,
+	"format" text NOT NULL,
+	"period_from" date,
+	"period_to" date,
+	"opening_balance" numeric(20, 2),
+	"closing_balance" numeric(20, 2),
+	"line_count" integer NOT NULL,
+	"new_lines" integer NOT NULL,
+	"uploaded_by" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"archived_at" timestamp with time zone,
+	CONSTRAINT "bank_imports_format_ck" CHECK ("core"."bank_imports"."format" in ('1c','table'))
+);
+--> statement-breakpoint
+CREATE TABLE "core"."bank_lines" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"import_id" uuid NOT NULL,
+	"cash_account_id" uuid NOT NULL,
+	"line_date" date NOT NULL,
+	"direction" text NOT NULL,
+	"amount" numeric(20, 2) NOT NULL,
+	"signed_amount" numeric(20, 2) GENERATED ALWAYS AS (case when direction = 'in' then amount else -amount end) STORED NOT NULL,
+	"doc_number" text,
+	"counterparty_name" text,
+	"counterparty_tax_id" text,
+	"counterparty_account" text,
+	"purpose" text,
+	"line_hash" text NOT NULL,
+	"partner_id" uuid,
+	"status" text DEFAULT 'unmatched' NOT NULL,
+	"cash_entry_id" uuid,
+	"matched_by" uuid,
+	"ignore_reason" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"archived_at" timestamp with time zone,
+	CONSTRAINT "bank_lines_amount_ck" CHECK ("core"."bank_lines"."amount" > 0),
+	CONSTRAINT "bank_lines_direction_ck" CHECK ("core"."bank_lines"."direction" in ('in','out')),
+	CONSTRAINT "bank_lines_status_ck" CHECK ("core"."bank_lines"."status" in ('unmatched','matched','ignored')),
+	CONSTRAINT "bank_lines_matched_ck" CHECK (("core"."bank_lines"."status" = 'matched') = ("core"."bank_lines"."cash_entry_id" is not null)),
+	CONSTRAINT "bank_lines_ignored_ck" CHECK ("core"."bank_lines"."status" <> 'ignored' or coalesce(btrim("core"."bank_lines"."ignore_reason"), '') <> '')
+);
+--> statement-breakpoint
+ALTER TABLE "core"."cash_accounts" ADD COLUMN "bank_account_number" text;--> statement-breakpoint
 ALTER TABLE "core"."cash_day_closes" ADD CONSTRAINT "cash_day_closes_cash_account_id_cash_accounts_id_fk" FOREIGN KEY ("cash_account_id") REFERENCES "core"."cash_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "core"."cash_day_closes" ADD CONSTRAINT "cash_day_closes_closed_by_users_id_fk" FOREIGN KEY ("closed_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "core"."cash_day_closes" ADD CONSTRAINT "cash_day_closes_reopened_by_users_id_fk" FOREIGN KEY ("reopened_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -181,6 +230,13 @@ ALTER TABLE "core"."project_loans" ADD CONSTRAINT "project_loans_borrower_cost_c
 ALTER TABLE "core"."project_loans" ADD CONSTRAINT "project_loans_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "core"."project_loans" ADD CONSTRAINT "project_loans_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "core"."project_loans" ADD CONSTRAINT "project_loans_cancelled_by_users_id_fk" FOREIGN KEY ("cancelled_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_imports" ADD CONSTRAINT "bank_imports_cash_account_id_cash_accounts_id_fk" FOREIGN KEY ("cash_account_id") REFERENCES "core"."cash_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_imports" ADD CONSTRAINT "bank_imports_uploaded_by_users_id_fk" FOREIGN KEY ("uploaded_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_lines" ADD CONSTRAINT "bank_lines_import_id_bank_imports_id_fk" FOREIGN KEY ("import_id") REFERENCES "core"."bank_imports"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_lines" ADD CONSTRAINT "bank_lines_cash_account_id_cash_accounts_id_fk" FOREIGN KEY ("cash_account_id") REFERENCES "core"."cash_accounts"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_lines" ADD CONSTRAINT "bank_lines_partner_id_partners_id_fk" FOREIGN KEY ("partner_id") REFERENCES "core"."partners"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_lines" ADD CONSTRAINT "bank_lines_cash_entry_id_cash_entries_id_fk" FOREIGN KEY ("cash_entry_id") REFERENCES "core"."cash_entries"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "core"."bank_lines" ADD CONSTRAINT "bank_lines_matched_by_users_id_fk" FOREIGN KEY ("matched_by") REFERENCES "core"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "cash_day_closes_active_ux" ON "core"."cash_day_closes" USING btree ("cash_account_id","day") WHERE "core"."cash_day_closes"."reopened_at" is null;--> statement-breakpoint
 CREATE INDEX "cash_entries_account_date_ix" ON "core"."cash_entries" USING btree ("cash_account_id","entry_date");--> statement-breakpoint
 CREATE INDEX "cash_entries_project_ix" ON "core"."cash_entries" USING btree ("project_id");--> statement-breakpoint
@@ -192,4 +248,9 @@ CREATE UNIQUE INDEX "official_links_pair_ux" ON "core"."official_links" USING bt
 CREATE INDEX "official_links_cash_ix" ON "core"."official_links" USING btree ("cash_entry_id");--> statement-breakpoint
 CREATE INDEX "project_loan_repayments_loan_ix" ON "core"."project_loan_repayments" USING btree ("loan_id");--> statement-breakpoint
 CREATE INDEX "project_loans_lender_ix" ON "core"."project_loans" USING btree ("lender_project_id");--> statement-breakpoint
-CREATE INDEX "project_loans_borrower_ix" ON "core"."project_loans" USING btree ("borrower_project_id");
+CREATE INDEX "project_loans_borrower_ix" ON "core"."project_loans" USING btree ("borrower_project_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_imports_file_ux" ON "core"."bank_imports" USING btree ("cash_account_id","file_hash");--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_lines_once_ux" ON "core"."bank_lines" USING btree ("cash_account_id","line_hash");--> statement-breakpoint
+CREATE UNIQUE INDEX "bank_lines_entry_ux" ON "core"."bank_lines" USING btree ("cash_entry_id");--> statement-breakpoint
+CREATE INDEX "bank_lines_status_ix" ON "core"."bank_lines" USING btree ("cash_account_id","status");--> statement-breakpoint
+CREATE UNIQUE INDEX "cash_accounts_bank_number_ux" ON "core"."cash_accounts" USING btree ("bank_account_number");

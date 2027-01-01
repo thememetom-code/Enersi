@@ -226,9 +226,12 @@ export const cashAccounts = core.table(
     name: text("name").notNull(),
     kind: text("kind", { enum: ["cash", "bank", "card", "other"] }).notNull().default("other"),
     ownership: text("ownership", { enum: ["company", "shared", "founder"] }).notNull().default("company"),
+    /** The bank's 20-digit account number, taken from the first statement loaded; later statements must match it. */
+    bankAccountNumber: text("bank_account_number"),
     ...stamps,
   },
   (t) => [
+    uniqueIndex("cash_accounts_bank_number_ux").on(t.bankAccountNumber),
     check("cash_accounts_kind_ck", sql`${t.kind} in ('cash','bank','card','other')`),
     check("cash_accounts_ownership_ck", sql`${t.ownership} in ('company','shared','founder')`),
     check("cash_accounts_company_ck", sql`${t.ownership} <> 'company' or ${t.companyId} is not null`),

@@ -5,7 +5,7 @@ SELECT set_config('app.source', 'migration', true);
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['cash_entries', 'cash_day_closes', 'official_entries', 'official_links', 'project_loans', 'project_loan_repayments'] LOOP
+  FOREACH t IN ARRAY ARRAY['cash_entries', 'cash_day_closes', 'official_entries', 'official_links', 'project_loans', 'project_loan_repayments', 'bank_imports', 'bank_lines'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON core.%I FOR EACH ROW EXECUTE FUNCTION core.forbid_delete()', t || '_no_delete', t);
     EXECUTE format('CREATE TRIGGER %I BEFORE TRUNCATE ON core.%I FOR EACH STATEMENT EXECUTE FUNCTION core.forbid_delete()', t || '_no_truncate', t);
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON core.%I FOR EACH ROW EXECUTE FUNCTION core.touch_updated_at()', t || '_touch', t);
@@ -136,6 +136,34 @@ END $$;
 --> statement-breakpoint
 CREATE TRIGGER project_loan_repayments_guard BEFORE UPDATE ON core.project_loan_repayments
   FOR EACH ROW EXECUTE FUNCTION core.project_loan_repayment_guard();
+--> statement-breakpoint
+-- A statement file and its lines are facts from the bank: their figures never change.
+-- A line's match may change (unmatched, matched, ignored); an import record never changes.
+CREATE OR REPLACE FUNCTION core.bank_import_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (NEW.cash_account_id, NEW.file_hash, NEW.format, NEW.period_from, NEW.period_to, NEW.opening_balance, NEW.closing_balance, NEW.line_count, NEW.new_lines)
+     IS DISTINCT FROM (OLD.cash_account_id, OLD.file_hash, OLD.format, OLD.period_from, OLD.period_to, OLD.opening_balance, OLD.closing_balance, OLD.line_count, OLD.new_lines) THEN
+    RAISE EXCEPTION 'a bank statement is fixed' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER bank_imports_guard BEFORE UPDATE ON core.bank_imports
+  FOR EACH ROW EXECUTE FUNCTION core.bank_import_guard();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION core.bank_line_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF (NEW.import_id, NEW.cash_account_id, NEW.line_date, NEW.direction, NEW.amount, NEW.doc_number, NEW.counterparty_name,
+      NEW.counterparty_tax_id, NEW.counterparty_account, NEW.purpose, NEW.line_hash)
+     IS DISTINCT FROM (OLD.import_id, OLD.cash_account_id, OLD.line_date, OLD.direction, OLD.amount, OLD.doc_number, OLD.counterparty_name,
+      OLD.counterparty_tax_id, OLD.counterparty_account, OLD.purpose, OLD.line_hash) THEN
+    RAISE EXCEPTION 'a bank statement line is fixed' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER bank_lines_guard BEFORE UPDATE ON core.bank_lines
+  FOR EACH ROW EXECUTE FUNCTION core.bank_line_guard();
 --> statement-breakpoint
 -- Rights for the two new areas, from the plan's permissions table. All editable on the roles page.
 -- official: create = post entries, approve = official-only entries and cancelling.
