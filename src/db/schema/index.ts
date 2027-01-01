@@ -3,3 +3,4 @@ export * from "./org";
 export * from "./access";
 export * from "./catalog";
 export * from "./system";
+export * from "./dataio";

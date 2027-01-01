@@ -3,7 +3,9 @@ import { Shell } from "@/components/shell";
 import { Icon } from "@/components/icons";
 import { Badge, Button, Card, Empty, Field, Flash, Input, LinkButton, PageHeader, Pagination, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { listCategories, listItems, listUnitIssues } from "@/domain/catalog";
+import { ITEM_LIST, listCategories, listItems, listUnitIssues, listUnits } from "@/domain/catalog";
+import { listHref, readList } from "@/lib/list";
+import { ListToolbar, SortTh } from "@/components/list";
 import { can } from "@/domain/access/access";
 import { requirePage } from "@/server/auth";
 import { flashFrom } from "@/server/forms";
@@ -14,10 +16,11 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const { t } = c;
   const sp = await searchParams;
   const db = getDb();
-  const categoryId = sp.category && /^[0-9a-f-]{36}$/.test(sp.category) ? sp.category : undefined;
-  const [res, cats, issues] = await Promise.all([listItems(db, { q: sp.q, categoryId, page: Number(sp.page) || 1 }), listCategories(db), listUnitIssues(db)]);
+  const ls = readList(sp, ITEM_LIST);
+  const categoryId = ls.f.category;
+  const [res, cats, issues, us] = await Promise.all([listItems(db, ls), listCategories(db), listUnitIssues(db), listUnits(db)]);
   const editable = can(c.access, "catalog", "create");
-  const href = (page: number) => `/catalog?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(categoryId ? { category: categoryId } : {}), page: String(page) })}`;
+  const href = (page: number) => listHref("/catalog", ls, { page });
 
   return (
     <Shell c={c} active="/catalog">
@@ -27,28 +30,37 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           {editable && <LinkButton variant="primary" href="/catalog/new"><Icon name="plus" size={16} strokeWidth={2.2} />{t("catalog.new_item")}</LinkButton>}
         </>} />
       <Flash {...flashFrom(t as never, sp)} />
-      <form className="flex flex-wrap gap-2.5 items-center" role="search">
-        <label className="flex items-center gap-2 h-10 px-3 bg-white border border-field rounded-[10px] w-[320px] max-w-full box-border">
-          <Icon name="search" size={16} className="text-muted" />
-          <input name="q" defaultValue={sp.q ?? ""} aria-label={t("common.search")} placeholder={`${t("common.name")}, ${t("catalog.sku")}`} className="border-0 outline-0 text-sm flex-1 min-w-0 bg-transparent" />
-        </label>
-        <Select name="category" defaultValue={categoryId ?? ""} aria-label={t("catalog.category")} className="!w-56">
-          <option value="">{t("common.all")}</option>
-          {cats.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.itemCount})</option>)}
-        </Select>
-        <Button>{t("common.search")}</Button>
-      </form>
+      <ListToolbar base="/catalog" state={ls} placeholder={t("catalog.search_hint")} exportBase="/catalog/export" importHref={editable ? "/catalog/import" : undefined}
+        labels={{ search: t("common.search"), clear: t("list.clear"), export: t("list.export"), excel: t("list.excel"), csv: t("list.csv"), import: t("list.import") }}
+        filters={<>
+          <Select name="category" defaultValue={categoryId ?? ""} aria-label={t("catalog.category")} className="!w-52">
+            <option value="">{t("catalog.category")}: {t("common.all")}</option>
+            <option value="none">{t("catalog.no_category")}</option>
+            {cats.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.itemCount})</option>)}
+          </Select>
+          <Select name="unit" defaultValue={ls.f.unit ?? ""} aria-label={t("catalog.base_unit")} className="!w-40">
+            <option value="">{t("list.all_units")}</option>
+            {us.map((u) => <option key={u.code} value={u.code}>{u.name}</option>)}
+          </Select>
+          <Select name="ikpu" defaultValue={ls.f.ikpu ?? ""} aria-label={t("catalog.ikpu")} className="!w-40">
+            <option value="">{t("catalog.ikpu")}: {t("common.all")}</option><option value="with">{t("list.ikpu_with")}</option><option value="without">{t("list.ikpu_without")}</option>
+          </Select>
+          <Select name="status" defaultValue={ls.f.status ?? ""} aria-label={t("common.status")} className="!w-40">
+            <option value="">{t("common.active")}</option><option value="archived">{t("common.archived")}</option><option value="all">{t("list.all_statuses")}</option>
+          </Select>
+        </>} />
       <div className="flex flex-wrap gap-4 items-start">
         <Card flush className="flex-[3_1_560px]">
           {res.rows.length === 0 ? <Empty>{t("common.empty")}</Empty> : (
-            <TableWrap minWidth={560}>
-              <thead><tr><th scope="col">{t("common.name")}</th><th scope="col">{t("catalog.sku")}</th><th scope="col">{t("catalog.category")}</th><th scope="col">{t("catalog.base_unit")}</th></tr></thead>
+            <TableWrap minWidth={720}>
+              <thead><tr><SortTh base="/catalog" state={ls} col="name">{t("common.name")}</SortTh><SortTh base="/catalog" state={ls} col="sku">{t("catalog.sku")}</SortTh><SortTh base="/catalog" state={ls} col="category">{t("catalog.category")}</SortTh><th scope="col">{t("catalog.ikpu")}</th><th scope="col">{t("catalog.base_unit")}</th></tr></thead>
               <tbody>
                 {res.rows.map(({ item, categoryName, unitName }) => (
                   <tr key={item.id}>
-                    <th scope="row"><Link href={`/catalog/${item.id}`}>{item.name}</Link></th>
+                    <th scope="row"><Link href={`/catalog/${item.id}`}>{item.name}</Link>{item.archivedAt && <> <Badge tone="gray">{t("common.archived")}</Badge></>}</th>
                     <td className="num text-ink-2">{item.sku ?? "—"}</td>
                     <td className="text-ink-2">{categoryName ?? t("catalog.no_category")}</td>
+                    <td className="num text-ink-2">{item.ikpu ?? "—"}</td>
                     <td><Badge>{unitName}</Badge></td>
                   </tr>
                 ))}
@@ -62,7 +74,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <ul className="m-0 p-0 list-none flex flex-col gap-1 text-sm">
             {cats.map((x) => (
               <li key={x.id} className="flex justify-between gap-2">
-                <Link href={`/catalog?category=${x.id}`} className={x.id === categoryId ? "font-semibold" : ""}>{x.name}</Link>
+                <Link href={listHref("/catalog", ls, { category: x.id })} className={x.id === categoryId ? "font-semibold" : ""}>{x.name}</Link>
                 <span className="num text-muted">{x.itemCount}</span>
               </li>
             ))}

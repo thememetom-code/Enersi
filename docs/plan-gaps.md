@@ -36,6 +36,17 @@ First checked on 1 January 2027 against `docs/plan.md`, the rebuild plan copied 
 4. **Rights for the management module, the official module and the reconciliation view.** These come with stage 3.
 5. **Sheet sizes and part sizes in recipes.** These come with production (stage 6).
 
+## Lists: search, filters, export, import (1 January 2027)
+
+The owner's standing request, now a rule in `CLAUDE.md`: every list page gets search, filters, sorting and export to Excel and CSV, and import where it makes sense.
+
+| Page | Done |
+| --- | --- |
+| Partners | Search by name, tax number, phone and address. Filters for type (customer, supplier, both, none), tax number present or missing, and active, archived or all. Sorting by name or tax number. Export to Excel and CSV. Import matches by tax number, then by name |
+| Catalog | Search by name, code and IKPU. Filters for category (including "no category"), unit, IKPU present or missing, and status. Sorting by name, code or category. Export to Excel and CSV. Import matches by code, then by name. The category must already exist, and the base unit never changes |
+
+Still to do: projects, companies, users, history, the cash pages, bills and later pages. Every export is logged in `core.data_exports`; there is no page that shows the log yet.
+
 ## Stage 2 (database and copy)
 
 - **Official status** (posted, documents pending, no documents) goes on each money record when the cash tables are built in stage 3, so nothing has to be rebuilt.

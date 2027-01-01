@@ -6,6 +6,7 @@ import { sendAlert } from "@/lib/alert";
 const DB_RULES: [RegExp, string][] = [
   [/add up to/, "error.shares_over_100"],
   [/base unit/, "catalog.base_unit_fixed"],
+  [/import batch is fixed|export record is fixed/, "io.fixed"],
   [/fixed once set/, "error.factor"],
 ];
 

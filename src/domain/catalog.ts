@@ -1,9 +1,11 @@
-import { and, asc, count, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { type Db, withActor } from "@/db/client";
 import { categories, itemUnits, items, unitIssues, units } from "@/db/schema";
+import { type ListSpec, type ListState, isUuid, likeText, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 
 export const PAGE_SIZE = 50;
+const MAX_EXPORT = 50_000;
 
 export async function listUnits(db: Db) {
   return db.select().from(units).where(isNull(units.archivedAt)).orderBy(asc(units.dimension), asc(units.code));
@@ -15,21 +17,29 @@ export async function listCategories(db: Db) {
   return rows.map((c) => ({ ...c, itemCount: counts.find((x) => x.categoryId === c.id)?.n ?? 0 }));
 }
 
-export async function listItems(db: Db, opts: { q?: string; categoryId?: string; page?: number }) {
-  const page = Math.max(1, opts.page ?? 1);
-  const q = opts.q?.trim();
+export const ITEM_LIST: ListSpec<"category" | "unit" | "ikpu" | "status"> = {
+  sorts: ["name", "sku", "category", "createdAt"],
+  defaultSort: "name",
+  filters: { category: (v) => isUuid(v) || v === "none", unit: (v) => /^[a-z0-9_]{1,20}$/.test(v), ikpu: oneOf("with", "without"), status: oneOf("active", "archived", "all") },
+};
+
+/** The catalog as filtered on screen; `all` returns every row (for export) instead of one page. */
+export async function listItems(db: Db, s: ListState<"category" | "unit" | "ikpu" | "status">, opts: { all?: boolean } = {}) {
   const where = and(
-    isNull(items.archivedAt),
-    opts.categoryId ? eq(items.categoryId, opts.categoryId) : undefined,
-    q ? or(ilike(items.name, `%${q}%`), ilike(items.sku, `%${q}%`)) : undefined,
+    s.f.status === "archived" ? isNotNull(items.archivedAt) : s.f.status === "all" ? undefined : isNull(items.archivedAt),
+    s.f.category === "none" ? isNull(items.categoryId) : s.f.category ? eq(items.categoryId, s.f.category) : undefined,
+    s.f.unit ? eq(items.baseUnit, s.f.unit) : undefined,
+    s.f.ikpu === "with" ? isNotNull(items.ikpu) : s.f.ikpu === "without" ? isNull(items.ikpu) : undefined,
+    s.q ? or(ilike(items.name, likeText(s.q)), ilike(items.sku, likeText(s.q)), ilike(items.ikpu, likeText(s.q))) : undefined,
   );
-  const [rows, [total]] = await Promise.all([
-    db.select({ item: items, categoryName: categories.name, unitName: units.name })
-      .from(items).leftJoin(categories, eq(categories.id, items.categoryId)).innerJoin(units, eq(units.code, items.baseUnit))
-      .where(where).orderBy(asc(items.name)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
-    db.select({ n: count() }).from(items).where(where),
-  ]);
-  return { rows, total: total?.n ?? 0, page, pageSize: PAGE_SIZE };
+  const col = s.sort === "sku" ? items.sku : s.sort === "category" ? categories.name : s.sort === "createdAt" ? items.createdAt : items.name;
+  const order = [s.dir === "desc" ? sql`${col} desc nulls last` : sql`${col} asc nulls last`, asc(items.name), asc(items.id)];
+  const q = db.select({ item: items, categoryName: categories.name, unitName: units.name })
+    .from(items).leftJoin(categories, eq(categories.id, items.categoryId)).innerJoin(units, eq(units.code, items.baseUnit))
+    .where(where).orderBy(...order);
+  const rows = opts.all ? await q.limit(MAX_EXPORT) : await q.limit(PAGE_SIZE).offset((s.page - 1) * PAGE_SIZE);
+  const [total] = await db.select({ n: count() }).from(items).where(where);
+  return { rows, total: total?.n ?? 0, page: s.page, pageSize: PAGE_SIZE };
 }
 
 export async function getItem(db: Db, id: string) {

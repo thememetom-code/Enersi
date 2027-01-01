@@ -64,6 +64,20 @@
       "when": 1798785610913,
       "tag": "0008_stage1_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798799577388,
+      "tag": "0009_lists_io",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798799577995,
+      "tag": "0010_lists_io_rules",
+      "breakpoints": true
     }
   ]
 }

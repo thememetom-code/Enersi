@@ -1,7 +1,7 @@
 import type { IconName } from "@/domain/access/nav";
 
 // Stroke icons from the design mockups.
-const PATHS: Record<IconName | "bolt" | "chevron" | "search" | "plus" | "logout" | "alert", string> = {
+const PATHS: Record<IconName | "bolt" | "chevron" | "search" | "plus" | "logout" | "alert" | "download" | "upload", string> = {
   home: "M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   building: "M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20",
   handshake: "M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
@@ -16,6 +16,8 @@ const PATHS: Record<IconName | "bolt" | "chevron" | "search" | "plus" | "logout"
   chevron: "m6 9 6 6 6-6",
   search: "m21 21-4.3-4.3M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14",
   plus: "M12 5v14M5 12h14",
+  download: "M12 4v11M7 10l5 5 5-5M4 20h16",
+  upload: "M12 20V9M7 14l5-5 5 5M4 4h16",
   logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
   alert: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
 };

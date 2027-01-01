@@ -22,6 +22,14 @@
 - `docs/mockups/`: the design mockups (`*.dc.html` artboards). They set the look: navy sidebar, Inter, Uzbek Cyrillic.
 - `ops/`: the server, nightly copy, backups and releases.
 
+## Every list page: search, filters, export, import
+
+The owner wants this on every list page, new or old. Use the shared pieces; don't build one-off versions.
+
+- **Search, filters, sorting, paging**, kept in the address (`src/lib/list.ts`: `readList`, `listHref`; a `ListSpec` in the domain, next to the list query). Use `ListToolbar` and `SortTh` from `src/components/list.tsx`. Filters should suit the page: status, kind, company, dates and so on.
+- **Export to Excel and CSV** of exactly what is filtered on screen: a `GET` route at `<page>/export` that uses the same list query with `{ all: true }` and calls `exportResponse` (`src/server/export.ts`). It checks the page's view right and logs every export in `core.data_exports`. Never export what the person can't see on the page, and never export passwords, secrets or 2FA data.
+- **Import** only where it makes sense (reference lists, opening balances, bank statements). Use the shared import flow (`src/domain/imports/batch.ts`, `src/components/import-view.tsx`, `src/server/imports.ts`): a template file, an upload, a preview of what happens to each row, and then apply. Applying plans again, in one transaction, under the same rules as the form. Use the same column headings as the export, so an exported file can be edited and loaded back. An empty cell never erases a value. Money records come in only as drafts, and an import never changes an approved or closed record.
+
 ## Checks before a commit
 
 Start the local Postgres first with `pg_ctlcluster 16 main start`, then run:

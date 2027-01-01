@@ -2,10 +2,13 @@ import { and, asc, count, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { type Db, type DbOrTx, withActor } from "@/db/client";
 import { partnerDuplicates, partners } from "@/db/schema";
+import { type ListSpec, type ListState, likeText, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 import { nameKey } from "./names";
 
 export const PAGE_SIZE = 50;
+/** The most rows an export gives. */
+export const MAX_EXPORT = 50_000;
 
 export type PartnerInput = { name: string; taxId?: string; isCustomer: boolean; isSupplier: boolean; phone?: string; address?: string; note?: string };
 
@@ -20,20 +23,31 @@ function clean(input: PartnerInput) {
   };
 }
 
-export async function listPartners(db: Db, opts: { q?: string; kind?: "customer" | "supplier"; archived?: boolean; page?: number }) {
-  const page = Math.max(1, opts.page ?? 1);
-  const q = opts.q?.trim();
+export const PARTNER_LIST: ListSpec<"kind" | "status" | "tax"> = {
+  sorts: ["name", "taxId", "createdAt"],
+  defaultSort: "name",
+  filters: { kind: oneOf("customer", "supplier", "both", "none"), status: oneOf("active", "archived", "all"), tax: oneOf("with", "without") },
+};
+
+/** The partner list as filtered on screen; `all` returns every row (for export) instead of one page. */
+export async function listPartners(db: Db, s: ListState<"kind" | "status" | "tax">, opts: { all?: boolean } = {}) {
+  const k = s.f.kind;
   const where = and(
-    opts.archived ? isNotNull(partners.archivedAt) : isNull(partners.archivedAt),
-    opts.kind === "customer" ? eq(partners.isCustomer, true) : undefined,
-    opts.kind === "supplier" ? eq(partners.isSupplier, true) : undefined,
-    q ? or(ilike(partners.name, `%${q}%`), ilike(partners.taxId, `%${q}%`), ilike(partners.phone, `%${q}%`)) : undefined,
+    s.f.status === "archived" ? isNotNull(partners.archivedAt) : s.f.status === "all" ? undefined : isNull(partners.archivedAt),
+    k === "customer" ? eq(partners.isCustomer, true) : undefined,
+    k === "supplier" ? eq(partners.isSupplier, true) : undefined,
+    k === "both" ? and(eq(partners.isCustomer, true), eq(partners.isSupplier, true)) : undefined,
+    k === "none" ? and(eq(partners.isCustomer, false), eq(partners.isSupplier, false)) : undefined,
+    s.f.tax === "with" ? isNotNull(partners.taxId) : s.f.tax === "without" ? isNull(partners.taxId) : undefined,
+    s.q ? or(ilike(partners.name, likeText(s.q)), ilike(partners.taxId, likeText(s.q)), ilike(partners.phone, likeText(s.q)), ilike(partners.address, likeText(s.q))) : undefined,
   );
-  const [rows, [total]] = await Promise.all([
-    db.select().from(partners).where(where).orderBy(asc(partners.name)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
-    db.select({ n: count() }).from(partners).where(where),
-  ]);
-  return { rows, total: total?.n ?? 0, page, pageSize: PAGE_SIZE };
+  const col = s.sort === "taxId" ? partners.taxId : s.sort === "createdAt" ? partners.createdAt : partners.name;
+  const order = [s.dir === "desc" ? sql`${col} desc nulls last` : sql`${col} asc nulls last`, asc(partners.id)];
+  const rows = opts.all
+    ? await db.select().from(partners).where(where).orderBy(...order).limit(MAX_EXPORT)
+    : await db.select().from(partners).where(where).orderBy(...order).limit(PAGE_SIZE).offset((s.page - 1) * PAGE_SIZE);
+  const [total] = await db.select({ n: count() }).from(partners).where(where);
+  return { rows, total: total?.n ?? 0, page: s.page, pageSize: PAGE_SIZE };
 }
 
 export async function getPartner(db: Db, id: string) {
