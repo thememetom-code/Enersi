@@ -39,6 +39,7 @@ export async function parseHolder(db: DbOrTx, key: string): Promise<Holder> {
 /**
  * Every balance, from the records alone: cash entries (a project's, the workshop's, or else the company's shared
  * money), approved loans and openings, and repayments. All of them together equal the money in the accounts.
+ * For one company they differ from its money by what other companies owe it, or it owes them (see intercompany.ts).
  */
 const FLOWS = sql`
   with flows as (
@@ -46,7 +47,8 @@ const FLOWS = sql`
     from core.cash_entries e
     left join core.projects p on p.id = e.project_id
     left join core.cost_centres w on w.id = e.cost_centre_id and w.kind = 'workshop'
-    where e.status in ('approved','cancelled')
+    -- Transfers change where money is, not whose it is: a transfer between companies settles a debt between them.
+    where e.status in ('approved','cancelled') and e.kind not in ('transfer_in','transfer_out')
     union all
     select borrower_company_id, borrower_project_id, borrower_cost_centre_id, amount, kind from core.project_loans where status = 'approved'
     union all

@@ -208,16 +208,20 @@ export type TransferInput = { fromAccountId: string; fromCompanyId: string; toAc
 
 /** One document that moves both sides at once: two draft entries with one transfer id. */
 export async function createTransfer(db: Db, actorId: string, input: TransferInput) {
-  if (input.fromAccountId === input.toAccountId) throw new UserError("cash.same_account");
+  // Within one account, only a shared kassa's share moving from one company to another makes sense.
+  const shareMove = input.fromAccountId === input.toAccountId;
+  if (shareMove && input.fromCompanyId === input.toCompanyId) throw new UserError("cash.same_account");
   const date = day(input.date);
   const amount = money(input.amount);
   await checkAccountCompany(db, input.fromAccountId, input.fromCompanyId);
   await checkAccountCompany(db, input.toAccountId, input.toCompanyId);
   const transferId = randomUUID();
   const comment = text(input.comment);
+  // No money moves in a share move, so it is never for the official books.
+  const official = shareMove ? { officialStatus: "not_official" as const, officialNote: "Касса улушини бир компаниядан бошқасига ўтказиш" } : {};
   await withActor(db, { userId: actorId }, (tx) => tx.insert(cashEntries).values([
-    { companyId: input.fromCompanyId, cashAccountId: input.fromAccountId, counterAccountId: input.toAccountId, kind: "transfer_out", entryDate: date, amount, transferId, comment, createdBy: actorId },
-    { companyId: input.toCompanyId, cashAccountId: input.toAccountId, counterAccountId: input.fromAccountId, kind: "transfer_in", entryDate: date, amount, transferId, comment, createdBy: actorId },
+    { companyId: input.fromCompanyId, cashAccountId: input.fromAccountId, counterAccountId: input.toAccountId, kind: "transfer_out", entryDate: date, amount, transferId, comment, createdBy: actorId, ...official },
+    { companyId: input.toCompanyId, cashAccountId: input.toAccountId, counterAccountId: input.fromAccountId, kind: "transfer_in", entryDate: date, amount, transferId, comment, createdBy: actorId, ...official },
   ]));
   return transferId;
 }

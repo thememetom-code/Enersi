@@ -21,7 +21,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   return (
     <Shell c={c} active="/cash">
       <PageHeader title={t("cash.title")} subtitle={t("cash.subtitle")}
-        actions={<><LinkButton href="/cash/loans">{t("nav.loans")}</LinkButton><LinkButton href="/cash/openings">{t("nav.openings")}</LinkButton></>} />
+        actions={<><LinkButton href="/cash/loans">{t("nav.loans")}</LinkButton><LinkButton href="/cash/intercompany">{t("nav.intercompany")}</LinkButton><LinkButton href="/cash/openings">{t("nav.openings")}</LinkButton></>} />
       <Flash {...flashFrom(t as never, await searchParams)} />
       <p role="note" className="m-0 px-4 py-3 rounded-xl bg-warn-soft border border-warn-line text-sm text-warn font-medium">{t("cash.not_live")}</p>
 
@@ -41,7 +41,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
                       <ul className="m-0 mt-1.5 p-0 list-none text-xs font-medium text-ink-2">
                         {a.shares.map((s) => (
                           <li key={s.companyId} className={neg(s.balance) ? "text-bad" : undefined}>
-                            {s.name}: {formatMoney(s.balance)}{neg(s.balance) && <> · {t("cash.share_negative", { company: s.name })}</>}
+                            {s.name}: {formatMoney(s.balance)}{neg(s.balance) && <> · {t("cash.share_negative", { company: s.name })} <Link href="/cash/intercompany">{t("cash.share_negative_link")}</Link></>}
                           </li>
                         ))}
                       </ul>

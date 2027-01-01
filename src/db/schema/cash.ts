@@ -84,7 +84,6 @@ export const cashEntries = core.table(
     check("cash_entries_type_ck", sql`(${t.kind} in ('expense','other_income')) = (${t.entryTypeId} is not null)`),
     check("cash_entries_expense_dest_ck", sql`${t.kind} <> 'expense' or ${t.projectId} is not null or ${t.costCentreId} is not null`),
     check("cash_entries_transfer_ck", sql`(${t.kind} in ('transfer_in','transfer_out')) = (${t.transferId} is not null and ${t.counterAccountId} is not null)`),
-    check("cash_entries_counter_ck", sql`${t.counterAccountId} is null or ${t.counterAccountId} <> ${t.cashAccountId}`),
     index("cash_entries_account_date_ix").on(t.cashAccountId, t.entryDate),
     index("cash_entries_project_ix").on(t.projectId),
     index("cash_entries_official_ix").on(t.officialStatus),

@@ -61,8 +61,7 @@ CREATE TABLE "core"."cash_entries" (
 	CONSTRAINT "cash_entries_partner_ck" CHECK ("core"."cash_entries"."kind" not in ('customer_in','supplier_out') or "core"."cash_entries"."partner_id" is not null),
 	CONSTRAINT "cash_entries_type_ck" CHECK (("core"."cash_entries"."kind" in ('expense','other_income')) = ("core"."cash_entries"."entry_type_id" is not null)),
 	CONSTRAINT "cash_entries_expense_dest_ck" CHECK ("core"."cash_entries"."kind" <> 'expense' or "core"."cash_entries"."project_id" is not null or "core"."cash_entries"."cost_centre_id" is not null),
-	CONSTRAINT "cash_entries_transfer_ck" CHECK (("core"."cash_entries"."kind" in ('transfer_in','transfer_out')) = ("core"."cash_entries"."transfer_id" is not null and "core"."cash_entries"."counter_account_id" is not null)),
-	CONSTRAINT "cash_entries_counter_ck" CHECK ("core"."cash_entries"."counter_account_id" is null or "core"."cash_entries"."counter_account_id" <> "core"."cash_entries"."cash_account_id")
+	CONSTRAINT "cash_entries_transfer_ck" CHECK (("core"."cash_entries"."kind" in ('transfer_in','transfer_out')) = ("core"."cash_entries"."transfer_id" is not null and "core"."cash_entries"."counter_account_id" is not null))
 );
 --> statement-breakpoint
 CREATE TABLE "core"."official_entries" (

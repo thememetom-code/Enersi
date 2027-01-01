@@ -1,5 +1,5 @@
 {
-  "id": "727b4be7-88cd-4b23-a1af-42b04e9b80d0",
+  "id": "32e3774a-4a84-43bc-91d5-ad23dc878aa5",
   "prevId": "750c5935-b6d8-49c1-bbc1-49e8657eed91",
   "version": "7",
   "dialect": "postgresql",
@@ -4585,10 +4585,6 @@
         "cash_entries_transfer_ck": {
           "name": "cash_entries_transfer_ck",
           "value": "(\"core\".\"cash_entries\".\"kind\" in ('transfer_in','transfer_out')) = (\"core\".\"cash_entries\".\"transfer_id\" is not null and \"core\".\"cash_entries\".\"counter_account_id\" is not null)"
-        },
-        "cash_entries_counter_ck": {
-          "name": "cash_entries_counter_ck",
-          "value": "\"core\".\"cash_entries\".\"counter_account_id\" is null or \"core\".\"cash_entries\".\"counter_account_id\" <> \"core\".\"cash_entries\".\"cash_account_id\""
         }
       },
       "isRLSEnabled": false
