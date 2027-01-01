@@ -409,7 +409,7 @@ Both switches were your choice (Dec 18).
 
 ## Management and official accounting
 
-ENERSI has two accounting modules over one record of what really happened. The management module shows the owners every real payment, cost, balance, obligation and project result. The official module holds the documented side: postings by Uzbek standards, VAT, official payroll, reports and the exchange with 1C. Every real transaction is entered once in management and carries an official status, so a missing document or a difference between the two modules stays visible to the owner and the accountant until it is settled. Nothing is hidden or deleted; corrections are made by reversal. Database and build details come after this design is agreed.
+ENERSI has two accounting modules over one record of what really happened. The management module shows the owners every real payment, cost, balance, obligation and project result. The official module holds the documented side: postings by Uzbek standards, VAT, official payroll, reports and the exchange with 1C. Every real transaction is entered once in management, which is the main record; the official side holds its own entries linked to it, and each management record carries an official status, so a missing document or a difference between the two modules stays visible to the owner and the accountant until it is settled. Nothing is hidden or deleted; corrections are made by reversal. Database and build details come after this design is agreed.
 
 ### How the two modules fit together
 
@@ -449,19 +449,37 @@ Built for daily use:
 
 ### Official status and the reconciliation view
 
-Every management record carries one official status, and the reconciliation view lists every record that isn’t posted yet.
+#### Which record is the main one
+
+The management record is the main record. It is made when the real event happens (money moves, goods arrive, an act is signed) and says what really happened. Official entries are separate records made from it by the accountant, each linked to the management record or records behind it, with their own amount, date and accounts. Posting never changes the management record, and a change to a management record after posting shows in the reconciliation view for the accountant to follow up.
+
+The links can be one to one, one to many or many to one: one cash payment can be covered by several invoices, and one invoice can cover several payments.
+
+#### Records on one side only
+
+- **Official only:** the accountant’s entries with no payment or real event behind them (depreciation, tax accruals, exchange differences, VAT adjustments). Here the official entry is the main record. They show in management reports as their own line, so the monthly bridge still adds up.
+- **Management only:** records that never belong in the official books, such as moving cash between the company’s own cash boxes, internal cost splits between projects, and plans and budgets. The accountant marks them Not for official books with a reason, and they stay visible in the monthly bridge.
+
+#### Official status
+
+Every management record carries one official status, and the reconciliation view lists every record that isn’t posted or marked Not for official books.
 
 | Status | Meaning | Who moves it on |
 | --- | --- | --- |
-| Posted | The documents are complete and the record is in the official books | The accountant |
+| Posted | The documents are complete and linked official entries are in the official books | The accountant |
 | Documents pending | A document is expected (e-invoice, act, advance report, contract) and has a due date | The person named on the record |
 | No documents | A real payment with no document arranged yet | The accountant decides how it is settled, with the owner |
+| Not for official books | The record never belongs in the official books (see above); the reason is required | The accountant only |
 
-- **Entered once:** every real transaction starts in management. The only records made straight on the official side are the accountant’s entries with no payment behind them (depreciation, tax accruals, exchange differences); they show in management as their own line.
-- **The gap list:** the reconciliation view shows each record that isn’t posted, with its amount, age, the missing document and who is responsible, with totals by company, project and month.
+#### When the amounts differ
+
+The management record keeps the real amount and the official entry keeps the documented amount. The app compares the amounts of linked records, and any difference shows in the reconciliation view per record and per person, and in the monthly bridge. Examples: full pay against official payroll, the amount paid against the e-invoice with VAT split out, a December payment against an act signed in January. A difference is never averaged out or hidden; the accountant records how it is settled.
+
+- **Entered once:** every real transaction starts in management. The only records made straight on the official side are the official-only entries above.
+- **The gap list:** the reconciliation view shows each record that isn’t posted or marked Not for official books, and each posted record whose official amount differs, with its amount, age, the missing document and who is responsible, with totals by company, project and month.
 - **Nothing hidden:** no one can delete a record, hide it from the view or change its status without a reason. Corrections are reversals, every change keeps its history, and a closed month is locked.
 - **Alerts:** a record still pending after the agreed limit goes to the owner and the accountant in Telegram.
-- **Monthly bridge:** each month the view explains the difference between management profit and official profit: timing (an act signed the next month), records not yet documented, and entries that exist only officially.
+- **Monthly bridge:** each month the view explains the difference between management profit and official profit: timing (an act signed the next month), records not yet documented, amount differences between linked records, records not for official books, and entries that exist only officially.
 - **Settling a gap:** how each undocumented payment is settled (for example through official payroll, a civil-law contract with tax withheld, or a cost the company can’t deduct) is the accountant’s decision. The app keeps it visible until it is settled.
 
 ### Financial workflows
@@ -519,7 +537,7 @@ No certificate for accounting software used for official books was found, apart 
 ### Where it fits in the stages
 
 - **Stage 1 (rules and lists):** add the working chart of accounts, accounting policy, each company’s tax details, product classification codes (IKPU) on catalog items and tax IDs on counterparties.
-- **Stage 2 (database):** every record gets its management tags and its official status from the start, so nothing has to be rebuilt later.
+- **Stage 2 (database):** every record gets its management tags and its official status from the start, and official entries are their own table linked to management records, so nothing has to be rebuilt later.
 - **Stage 3 (cash):** bank statements and advance reports. There is no official cash box: advances are paid through the bank account and tracked today in Excel and 1C. The daily cash count is a management check, and the reconciliation view goes live here, so any cash spent without documents shows from the first day.
 - **Stage 4 (purchasing and stock):** incoming e-invoices from the operator matched to receipts within the 10-day window.
 - **Stages 5 and 6 (projects, production):** outgoing e-invoices, acts and waybills through the operator.
