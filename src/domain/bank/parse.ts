@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import ExcelJS from "exceljs";
+import { csvRows, decodeText, xlsxRows } from "@/lib/sheets";
 import { UserError } from "../errors";
 
 /**
@@ -64,15 +64,6 @@ const clean = (v: unknown) => {
   return s === "" ? null : s;
 };
 const digits = (v: unknown) => clean(v)?.replace(/\D/g, "") || null;
-
-function decode(buf: Buffer) {
-  const body = buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? buf.subarray(3) : buf;
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(body);
-  } catch {
-    return new TextDecoder("windows-1251").decode(body);
-  }
-}
 
 /** Identical lines in one file (two equal fees on one day) are told apart by their order. */
 function withHashes(lines: Omit<StatementLine, "hash">[]): StatementLine[] {
@@ -234,56 +225,18 @@ export function parseTable(rows: unknown[][]): Statement {
   };
 }
 
-/** CSV with ; , or tab, quotes allowed. */
-export function csvRows(text: string): string[][] {
-  const first = text.split(/\r?\n/).find((l) => l.trim()) ?? "";
-  const sep = [";", "\t", ","].map((s) => [s, first.split(s).length] as const).sort((a, b) => b[1] - a[1])[0]![0];
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') quoted = false; else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === sep) { row.push(cell); cell = ""; }
-    else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell); rows.push(row); row = []; cell = "";
-    } else cell += ch;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows;
-}
-
-async function xlsxRows(buf: Buffer): Promise<unknown[][]> {
-  const wb = new ExcelJS.Workbook();
-  try {
-    await wb.xlsx.load(buf as unknown as ArrayBuffer);
-  } catch {
-    throw new UserError("bank.bad_file");
-  }
-  const ws = wb.worksheets[0];
-  if (!ws) throw new UserError("bank.bad_file");
-  const rows: unknown[][] = [];
-  ws.eachRow({ includeEmpty: true }, (r, n) => {
-    const vals: unknown[] = [];
-    r.eachCell({ includeEmpty: true }, (c, col) => {
-      const v = c.value;
-      vals[col - 1] = v && typeof v === "object" && !(v instanceof Date)
-        ? ("result" in v ? v.result : "richText" in v ? v.richText.map((t) => t.text).join("") : "text" in v ? v.text : null)
-        : v;
-    });
-    rows[n - 1] = vals;
-  });
-  return Array.from(rows, (r) => r ?? []);
-}
+/** The shared readers (src/lib/sheets.ts); `csvRows` stays exported from here for the bank tests. */
+export { csvRows };
 
 export async function parseStatement(buf: Buffer, fileName: string): Promise<Statement> {
   const name = fileName.toLowerCase();
   if (buf.length === 0) throw new UserError("bank.bad_file");
   if (name.endsWith(".xls")) throw new UserError("bank.old_excel");
-  if (buf[0] === 0x50 && buf[1] === 0x4b) return parseTable(await xlsxRows(buf));
-  const text = decode(buf);
+  if (buf[0] === 0x50 && buf[1] === 0x4b) {
+    const rows = await xlsxRows(buf).catch(() => { throw new UserError("bank.bad_file"); });
+    return parseTable(rows);
+  }
+  const text = decodeText(buf);
   if (text.trimStart().startsWith("1CClientBankExchange")) return parse1C(text.trimStart());
   if (name.endsWith(".csv") || name.endsWith(".txt")) return parseTable(csvRows(text));
   throw new UserError("bank.bad_file");

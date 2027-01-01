@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { type Db, withActor } from "@/db/client";
 import { bankLines, cashAccounts, cashEntries, cashEntryTypes, companies, costCentres, officialEntries, officialLinks, partners, projects, users } from "@/db/schema";
 import { money, sumMoney, today } from "./cash";
+import { type ListSpec, type ListState, amountMatches, amountQuery, isDay, isUuid, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 
 const text = (v?: string | null) => v?.trim() || null;
@@ -105,6 +106,34 @@ export async function gaps(db: Db, companyIds: string[]): Promise<Gap[]> {
 }
 
 /** Totals of the gap list by company and month: how many records and how much money. */
+export type GapFilter = "gap" | "company" | "source" | "overdue" | "from" | "to";
+export const GAP_LIST: ListSpec<GapFilter> = {
+  sorts: ["date", "amount", "age", "due"],
+  defaultSort: "date",
+  filters: {
+    gap: oneOf("documents_pending", "no_documents", "difference", "management_missing"), company: isUuid, source: oneOf("cash", "bank", "official"),
+    overdue: oneOf("yes"), from: isDay, to: isDay,
+  },
+};
+
+/** The gap list as filtered on screen (the page and its export read it the same way). */
+export function filterGaps(list: Gap[], s: ListState<GapFilter>) {
+  const f = s.f;
+  const q = s.q.toLowerCase();
+  const amount = amountQuery(s.q);
+  let out = list.filter((g) => (!f.gap || g.gap === f.gap) && (!f.company || g.companyId === f.company) && (!f.source || g.source === f.source)
+    && (!f.overdue || g.overdue) && (!f.from || g.date >= f.from) && (!f.to || g.date <= f.to)
+    && (!q || [g.accountName, g.projectName, g.partnerOrNote, g.responsibleName].some((x) => x?.toLowerCase().includes(q))
+      || amountMatches(amount, g.amount)));
+  const by: Record<string, (a: Gap, b: Gap) => number> = {
+    date: (a, b) => a.date.localeCompare(b.date), amount: (a, b) => Number(a.difference ?? a.amount) - Number(b.difference ?? b.amount),
+    age: (a, b) => a.ageDays - b.ageDays, due: (a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+  };
+  // gaps() comes oldest first; a stable sort keeps that order within equal values.
+  out = [...out].sort(by[s.sort] ?? by.date!);
+  return s.dir === "desc" ? out.reverse() : out;
+}
+
 export function gapTotals(list: Gap[]) {
   const m = new Map<string, { companyName: string; month: string; count: number; amount: string }>();
   for (const g of list) {

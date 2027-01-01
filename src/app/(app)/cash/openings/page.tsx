@@ -3,8 +3,9 @@ import { Shell } from "@/components/shell";
 import { Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { can, visibleCompanyIds } from "@/domain/access/access";
-import { holderOptions, legacyBalances, listOpenings } from "@/domain/balances";
-import { listAccounts, sumMoney, today } from "@/domain/cash";
+import { openingsView } from "@/domain/balances";
+import { ExportMenu } from "@/components/list";
+import { today } from "@/domain/cash";
 import { formatDate, formatMoney } from "@/lib/format";
 import { requirePage } from "@/server/auth";
 import { flashFrom } from "@/server/forms";
@@ -15,24 +16,14 @@ export default async function OpeningsPage({ searchParams }: { searchParams: Pro
   const { t } = c;
   const db = getDb();
   const ids = visibleCompanyIds(c.access, "cash");
-  const [accounts, openings, options, old] = await Promise.all([listAccounts(db, ids), listOpenings(db, ids), holderOptions(db, ids), legacyBalances(db)]);
+  const { rows, openings, options, summary } = await openingsView(db, ids);
   const now = today();
-  const companyName = new Map(options.filter((o) => o.kind === "shared").map((o) => [o.companyId, o.label]));
-  // One row per account and company: a shared kassa is opened once for each company's share.
-  const rows = accounts.flatMap((a) => a.companyIds.filter((cid) => ids.includes(cid)).map((cid) => ({
-    a, companyId: cid, entered: openings.accounts.find((o) => o.cashAccountId === a.id && o.companyId === cid && o.status !== "cancelled"),
-  })));
   const holdersLeft = options.filter((o) => o.kind !== "shared" && can(c.access, "cash", "approve", o.companyId)
     && !openings.holders.some((h) => h.status === "approved" && h.key === o.key));
-  const summary = [...companyName.entries()].map(([cid, name]) => {
-    const inAccounts = sumMoney(openings.accounts.filter((o) => o.companyId === cid && o.status !== "cancelled").map((o) => o.amount));
-    const toHolders = sumMoney(openings.holders.filter((h) => h.status === "approved" && (h.lenderCompanyId === cid || h.borrowerCompanyId === cid)).map((h) => h.signed));
-    return { cid, name, inAccounts, toHolders, left: sumMoney([inAccounts, `-${toHolders}`]) };
-  });
 
   return (
     <Shell c={c} active="/cash">
-      <PageHeader title={t("opening.title")} subtitle={t("opening.subtitle")} actions={<Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link>} />
+      <PageHeader title={t("opening.title")} subtitle={t("opening.subtitle")} actions={<><ExportMenu href={() => "/cash/openings/export"} csv={false} labels={{ export: t("list.export"), excel: t("list.excel"), csv: t("list.csv") }} /><Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link></>} />
       <Flash {...flashFrom(t as never, await searchParams)} />
 
       <Card title={t("opening.accounts")} flush>
@@ -43,18 +34,18 @@ export default async function OpeningsPage({ searchParams }: { searchParams: Pro
               <th scope="col" className="text-right">{t("opening.old_app")}</th><th scope="col">{t("opening.entered")}</th>
             </tr></thead>
             <tbody>
-              {rows.map(({ a, companyId, entered }) => (
+              {rows.map(({ a, companyId, companyName, old, entered }) => (
                 <tr key={`${a.id}:${companyId}`}>
                   <th scope="row">{a.name}</th>
-                  <td>{companyName.get(companyId) ?? "—"}</td>
-                  <td className="text-right tabular-nums text-muted">{old.has(a.name) ? formatMoney(old.get(a.name)!) : "—"}</td>
+                  <td>{companyName}</td>
+                  <td className="text-right tabular-nums text-muted">{old !== null ? formatMoney(old) : "—"}</td>
                   <td>
                     {entered ? <span className="tabular-nums font-semibold">{formatMoney(entered.amount)} · {formatDate(entered.entryDate)}</span>
                       : can(c.access, "cash", "approve", companyId) ? (
                         <form action={setAccountOpeningAction} className="flex flex-wrap gap-2 items-center">
                           <input type="hidden" name="accountId" value={a.id} /><input type="hidden" name="companyId" value={companyId} />
                           <Input name="amount" inputMode="decimal" required aria-label={t("cash.amount")} placeholder={t("cash.amount")} className="!w-40"
-                            defaultValue={a.companyIds.length === 1 && old.has(a.name) ? old.get(a.name) : undefined} />
+                            defaultValue={a.companyIds.length === 1 && old !== null ? old : undefined} />
                           <Input type="date" name="date" defaultValue={now} max={now} required aria-label={t("common.date")} className="!w-40" />
                           <Button variant="primary" className="h-9">{t("opening.set")}</Button>
                         </form>

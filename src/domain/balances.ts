@@ -5,7 +5,8 @@ import {
   cashAccounts, cashEntries, companies, costCentres, importFindings, importRuns, projectLoanRepayments, projectLoans, projects, users,
 } from "@/db/schema";
 import { formatMoney } from "@/lib/format";
-import { money, sumMoney, today } from "./cash";
+import { listAccounts, money, sumMoney, today } from "./cash";
+import { type ListSpec, type ListState, isDay, isUuid, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 
 /**
@@ -88,6 +89,28 @@ export async function listBalances(db: Db, companyIds: string[]) {
       name: names.get(holderKey(holder)) ?? "?", companyName: names.get(`c:${r.company_id}`) ?? "?",
       received: r.received, paid: r.paid, loans: r.loans, opening: r.opening, balance: r.balance };
   }).sort((a, b) => ["project", "workshop", "shared"].indexOf(a.kind) - ["project", "workshop", "shared"].indexOf(b.kind) || a.name.localeCompare(b.name));
+}
+
+export type BalanceFilter = "kind" | "company" | "sign";
+export const BALANCE_LIST: ListSpec<BalanceFilter> = {
+  sorts: ["name", "company", "balance", "received", "paid"],
+  defaultSort: "kind",
+  filters: { kind: oneOf("project", "workshop", "shared"), company: isUuid, sign: oneOf("negative", "positive", "nonzero") },
+};
+
+/** Balances as filtered on screen (the page and its export read them the same way). */
+export function filterBalances(rows: Awaited<ReturnType<typeof listBalances>>, s: ListState<BalanceFilter>) {
+  const q = s.q.toLowerCase();
+  const num = (v: string) => Number(v);
+  let out = rows.filter((b) => (!s.f.kind || b.kind === s.f.kind) && (!s.f.company || b.holder.companyId === s.f.company)
+    && (!s.f.sign || (s.f.sign === "negative" ? num(b.balance) < 0 : s.f.sign === "positive" ? num(b.balance) > 0 : num(b.balance) !== 0))
+    && (!q || b.name.toLowerCase().includes(q) || b.companyName.toLowerCase().includes(q)));
+  const by: Record<string, (a: (typeof out)[number], b: (typeof out)[number]) => number> = {
+    name: (a, b) => a.name.localeCompare(b.name), company: (a, b) => a.companyName.localeCompare(b.companyName) || a.name.localeCompare(b.name),
+    balance: (a, b) => num(a.balance) - num(b.balance), received: (a, b) => num(a.received) - num(b.received), paid: (a, b) => num(a.paid) - num(b.paid),
+  };
+  if (by[s.sort]) out = [...out].sort(by[s.sort]);
+  return s.dir === "desc" ? [...out].reverse() : out;
 }
 
 /** Names for every holder key, and "c:<id>" for company short names. */
@@ -253,6 +276,35 @@ export async function listLoans(db: Db, companyIds: string[]) {
   });
 }
 
+export type LoanFilter = "state" | "company" | "between" | "from" | "to";
+export const LOAN_LIST: ListSpec<LoanFilter> = {
+  sorts: ["date", "amount", "left", "due"],
+  defaultSort: "date",
+  defaultDir: "desc",
+  filters: {
+    state: oneOf("draft", "open", "overdue", "repaid", "cancelled"), company: isUuid, between: oneOf("yes", "no"), from: isDay, to: isDay,
+  },
+};
+
+/** Loans as filtered on screen (the page and its export read them the same way). */
+export function filterLoans(rows: Awaited<ReturnType<typeof listLoans>>, s: ListState<LoanFilter>) {
+  const q = s.q.toLowerCase();
+  const f = s.f;
+  const state = (l: (typeof rows)[number]) => l.status === "draft" ? "draft" : l.status === "cancelled" ? "cancelled" : l.left === "0.00" ? "repaid" : l.overdue ? "overdue" : "open";
+  let out = rows.filter((l) => (!f.state || state(l) === f.state || (f.state === "open" && state(l) === "overdue"))
+    && (!f.company || l.lenderCompanyId === f.company || l.borrowerCompanyId === f.company)
+    && (!f.between || l.betweenCompanies === (f.between === "yes"))
+    && (!f.from || l.loanDate >= f.from) && (!f.to || l.loanDate <= f.to)
+    && (!q || [l.lenderName, l.borrowerName, l.lenderCompany, l.borrowerCompany, l.reason, l.creatorName].some((x) => x?.toLowerCase().includes(q))));
+  const num = (v: string | null) => Number(v ?? 0);
+  const by: Record<string, (a: (typeof out)[number], b: (typeof out)[number]) => number> = {
+    date: (a, b) => a.loanDate.localeCompare(b.loanDate), amount: (a, b) => num(a.amount) - num(b.amount),
+    left: (a, b) => num(a.left) - num(b.left), due: (a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+  };
+  out = [...out].sort(by[s.sort] ?? by.date!);
+  return s.dir === "desc" ? out.reverse() : out;
+}
+
 // ---- Opening balances for the day the new app takes over ----
 
 /**
@@ -338,4 +390,24 @@ export async function legacyBalances(db: Db) {
   const rows = await db.select({ subject: importFindings.subject, actual: importFindings.actual }).from(importFindings)
     .where(and(eq(importFindings.runId, run.id), eq(importFindings.kind, "cash_balance")));
   return new Map(rows.filter((r) => r.actual !== null).map((r) => [r.subject, r.actual!]));
+}
+
+/**
+ * Everything the openings page shows, for the companies this person sees in cash: one row per account and company
+ * (a shared kassa is opened once for each company's share), the project and workshop openings, and per company
+ * what was put in the accounts, what was handed to projects and workshops, and what is left as shared money.
+ */
+export async function openingsView(db: Db, ids: string[]) {
+  const [accounts, openings, options, old] = await Promise.all([listAccounts(db, ids), listOpenings(db, ids), holderOptions(db, ids), legacyBalances(db)]);
+  const companyName = new Map(options.filter((o) => o.kind === "shared").map((o) => [o.companyId, o.label]));
+  const rows = accounts.flatMap((a) => a.companyIds.filter((cid) => ids.includes(cid)).map((cid) => ({
+    a, companyId: cid, companyName: companyName.get(cid) ?? "—", old: old.get(a.name) ?? null,
+    entered: openings.accounts.find((o) => o.cashAccountId === a.id && o.companyId === cid && o.status !== "cancelled"),
+  })));
+  const summary = [...companyName.entries()].map(([cid, name]) => {
+    const inAccounts = sumMoney(openings.accounts.filter((o) => o.companyId === cid && o.status !== "cancelled").map((o) => o.amount));
+    const toHolders = sumMoney(openings.holders.filter((h) => h.status === "approved" && (h.lenderCompanyId === cid || h.borrowerCompanyId === cid)).map((h) => h.signed));
+    return { cid, name, inAccounts, toHolders, left: sumMoney([inAccounts, `-${toHolders}`]) };
+  });
+  return { rows, openings, options, summary };
 }

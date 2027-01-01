@@ -39,3 +39,14 @@ export function listHref(base: string, s: ListState, patch: Partial<{ q: string;
 
 /** Escapes % and _ for a LIKE search. */
 export const likeText = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+
+/**
+ * A search that looks like an amount ("1 250 000", "1250000,5") as the start of a money value ("1250000.50"),
+ * or null when it doesn't look like one. "1000" finds 1000.00 and 10000.00, not 100.00.
+ */
+export function amountQuery(q: string): string | null {
+  const v = q.replace(/[\s\u00a0']/g, "").replace(",", ".");
+  return /^\d+(\.\d{0,2})?$/.test(v) ? v : null;
+}
+export const amountMatches = (q: string | null, amount: string | null | undefined) => !!q && !!amount && amount.replace("-", "").startsWith(q);
+

@@ -4,18 +4,15 @@ import { Shell } from "@/components/shell";
 import { Badge, Button, Card, Empty, Field, Flash, Input, LinkButton, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { can, visibleCompanyIds } from "@/domain/access/access";
-import { SINGLE_KINDS, balanceOf, entryFormLists, getAccount, ledger, listAccounts, listCloses, today } from "@/domain/cash";
+import { LEDGER_LIST, SINGLE_KINDS, balanceOf, entryFormLists, filteredLedger, getAccount, listAccounts, listCloses, today } from "@/domain/cash";
+import { CASH_KINDS, ENTRY_STATUSES, OFFICIAL_STATUSES } from "@/db/schema";
+import { ListToolbar, SortTh } from "@/components/list";
+import { listHref, readList } from "@/lib/list";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { requirePage } from "@/server/auth";
 import { flashFrom } from "@/server/forms";
 import { approveEntryAction, cancelEntryAction, closeDayAction, createEntryAction, createTransferAction, reopenDayAction } from "../actions";
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const minus = (d: string, days: number) => {
-  const x = new Date(`${d}T00:00:00Z`);
-  x.setUTCDate(x.getUTCDate() - days);
-  return x.toISOString().slice(0, 10);
-};
 const OFFICIAL_TONE = { posted: "green", documents_pending: "amber", no_documents: "red", not_official: "gray" } as const;
 
 export default async function AccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }) {
@@ -29,12 +26,12 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   if (!account || !(account.companyIds.some((x) => visible.includes(x)) || account.companyIds.length === 0)) notFound();
 
   const now = today();
-  const to = DATE.test(sp.to ?? "") ? sp.to! : now;
-  const from = DATE.test(sp.from ?? "") ? sp.from! : minus(to, 30);
+  const ls = readList(sp, LEDGER_LIST);
+  const base = `/cash/${id}`;
   const accounts = await listAccounts(db, visible);
   const me = accounts.find((a) => a.id === id);
   if (!me) notFound();
-  const [book, closes, balance, lists] = await Promise.all([ledger(db, id, from, to), listCloses(db, id), balanceOf(db, id), entryFormLists(db, me.companyIds)]);
+  const [book, closes, balance, lists] = await Promise.all([filteredLedger(db, id, ls), listCloses(db, id), balanceOf(db, id), entryFormLists(db, me.companyIds)]);
 
   const creatable = me.companyIds.filter((x) => can(c.access, "cash", "create", x));
   const approvable = (companyId: string) => can(c.access, "cash", "approve", companyId);
@@ -43,7 +40,10 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const names = new Map(accounts.flatMap((a) => a.companyIds.map((x, i) => [x, a.companyNames[i]!] as const)));
   const companyName = (x: string) => names.get(x) ?? "?";
   const toCompanies = [...new Set(accounts.filter((a) => a.id !== id).flatMap((a) => a.companyIds))].filter((x) => can(c.access, "cash", "create", x));
-  const keep = <><input type="hidden" name="accountId" value={id} /><input type="hidden" name="from" value={from} /><input type="hidden" name="to" value={to} /></>;
+  const { from, to } = book;
+  // After an action, back to the same view (dates, filters, sort).
+  const keep = <><input type="hidden" name="accountId" value={id} /><input type="hidden" name="view" value={listHref(base, ls, { page: ls.page })} /></>;
+  const labels = { search: t("common.search"), clear: t("list.clear"), export: t("list.export"), excel: t("list.excel"), csv: t("list.csv"), import: t("list.import") };
   const neg = (v: string | null) => !!v && v.startsWith("-");
 
   return (
@@ -53,17 +53,53 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
       <Flash {...flashFrom(t as never, sp)} />
 
       <Card title={t("cash.ledger")} flush>
-        <form className="flex flex-wrap gap-3 items-end px-5 pt-4">
-          <Field label={t("common.from")}><Input type="date" name="from" defaultValue={from} /></Field>
-          <Field label={t("common.to")}><Input type="date" name="to" defaultValue={to} max={now} /></Field>
-          <Button>{t("cash.show")}</Button>
-        </form>
-        <p className="m-0 px-5 pt-3 text-sm text-ink-2">{t("cash.opening")}: <b>{formatMoney(book.opening)}</b></p>
+        <div className="px-5 pt-4">
+          <ListToolbar base={base} state={ls} placeholder={t("cash.search_hint")} exportBase={`${base}/export`} labels={labels}
+            filters={<>
+              <Input type="date" name="from" defaultValue={from} max={now} aria-label={t("common.from")} className="!w-40" />
+              <Input type="date" name="to" defaultValue={to} max={now} aria-label={t("common.to")} className="!w-40" />
+              <Select name="kind" defaultValue={ls.f.kind ?? ""} aria-label={t("cash.entry_kind")} className="!w-48">
+                <option value="">{t("cash.entry_kind")}: {t("common.all")}</option>
+                {CASH_KINDS.map((k) => <option key={k} value={k}>{t(`cash.k.${k}` as never)}</option>)}
+              </Select>
+              <Select name="status" defaultValue={ls.f.status ?? ""} aria-label={t("common.status")} className="!w-40">
+                <option value="">{t("common.status")}: {t("common.all")}</option>
+                {ENTRY_STATUSES.map((k) => <option key={k} value={k}>{t(`cash.s.${k}` as never)}</option>)}
+              </Select>
+              <Select name="official" defaultValue={ls.f.official ?? ""} aria-label={t("cash.official")} className="!w-52">
+                <option value="">{t("cash.official")}: {t("common.all")}</option>
+                {OFFICIAL_STATUSES.map((k) => <option key={k} value={k}>{t(`rec.o.${k}` as never)}</option>)}
+              </Select>
+              {me.companyIds.length > 1 && (
+                <Select name="company" defaultValue={ls.f.company ?? ""} aria-label={t("common.company")} className="!w-44">
+                  <option value="">{t("common.company")}: {t("common.all")}</option>
+                  {me.companyIds.map((x) => <option key={x} value={x}>{companyName(x)}</option>)}
+                </Select>
+              )}
+              <Select name="type" defaultValue={ls.f.type ?? ""} aria-label={t("cash.entry_type")} className="!w-52">
+                <option value="">{t("cash.entry_type")}: {t("common.all")}</option>
+                {lists.types.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </Select>
+              <Select name="project" defaultValue={ls.f.project ?? ""} aria-label={t("cash.project")} className="!w-52">
+                <option value="">{t("cash.project")}: {t("common.all")}</option>
+                <option value="none">{t("cash.shared")}</option>
+                {lists.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+              {lists.costCentres.length > 0 && (
+                <Select name="centre" defaultValue={ls.f.centre ?? ""} aria-label={t("cash.cost_centre")} className="!w-52">
+                  <option value="">{t("cash.cost_centre")}: {t("common.all")}</option>
+                  {lists.costCentres.map((x) => <option key={x.id} value={x.id}>{x.name} ({companyName(x.companyId)})</option>)}
+                </Select>
+              )}
+            </>} />
+        </div>
+        <p className="m-0 px-5 pt-3 text-sm text-ink-2">{formatDate(from)} – {formatDate(to)} · {t("cash.opening")}: <b>{formatMoney(book.opening)}</b></p>
         {book.rows.length === 0 ? <Empty>{t("common.empty")}</Empty> : (
           <TableWrap minWidth={1080}>
             <thead><tr>
-              <th scope="col">{t("common.date")}</th><th scope="col">{t("cash.entry_kind")}</th><th scope="col">{t("cash.destination")}</th>
-              <th scope="col" className="text-right">{t("cash.in")}</th><th scope="col" className="text-right">{t("cash.out")}</th><th scope="col" className="text-right">{t("cash.balance")}</th>
+              <SortTh base={base} state={ls} col="date">{t("common.date")}</SortTh><th scope="col">{t("cash.entry_kind")}</th><th scope="col">{t("cash.destination")}</th>
+              {/* Both money columns sort by the amount. */}
+              <SortTh base={base} state={ls} col="amount" className="text-right">{t("cash.in")}</SortTh><SortTh base={base} state={ls} col="amount" className="text-right">{t("cash.out")}</SortTh><th scope="col" className="text-right">{t("cash.balance")}</th>
               <th scope="col">{t("common.status")}</th><th scope="col"><span className="sr-only">{t("common.edit")}</span></th>
             </tr></thead>
             <tbody>
@@ -109,7 +145,12 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             </tbody>
           </TableWrap>
         )}
-        <p className="m-0 px-5 py-3 text-sm text-ink-2 border-t border-line-soft">{t("cash.closing")}: <b>{formatMoney(book.closing)}</b></p>
+        <p className="m-0 px-5 py-3 text-sm text-ink-2 border-t border-line-soft flex flex-wrap gap-x-6 gap-y-1">
+          <span>{t("cash.closing")}: <b>{formatMoney(book.closing)}</b></span>
+          {(ls.q || Object.keys(ls.f).some((k) => k !== "from" && k !== "to")) && (
+            <span>{t("cash.shown", { n: book.shown.count, in: formatMoney(book.shown.in), out: formatMoney(book.shown.out) })}</span>
+          )}
+        </p>
       </Card>
 
       {creatable.length > 0 && (

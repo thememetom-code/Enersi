@@ -9,7 +9,12 @@ import { UserError } from "@/domain/errors";
 import { requireAction } from "@/server/auth";
 import { attempt, opt, str } from "@/server/forms";
 
-const back = (f: FormData) => `/cash/${str(f, "accountId")}?${new URLSearchParams({ ...(opt(f, "from") ? { from: str(f, "from") } : {}), ...(opt(f, "to") ? { to: str(f, "to") } : {}) })}`;
+/** Back to the ledger view the person was on (dates, filters, sort), if it is this account's page. */
+const back = (f: FormData) => {
+  const page = `/cash/${str(f, "accountId")}`;
+  const view = opt(f, "view");
+  return view && (view === page || view.startsWith(`${page}?`)) ? view : page;
+};
 
 async function entry(id: string) {
   const e = await svc.getEntry(getDb(), id);

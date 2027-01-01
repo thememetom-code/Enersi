@@ -34,7 +34,8 @@ test("a cashier enters an expense as a draft that someone else approves", async 
   await page.goto("/cash");
   await page.getByRole("link", { name: E2E_KASSA }).click();
   await expect(page.getByRole("heading", { level: 1, name: E2E_KASSA })).toBeVisible();
-  const form = page.locator("form", { has: page.getByLabel("Ёзув тури") });
+  // The entry form (the ledger's filter bar has an "Ёзув тури" too; only this form has the payee field).
+  const form = page.locator("form", { has: page.getByLabel("Кимга ёки кимдан") });
   await form.getByLabel("Ёзув тури").selectOption({ label: "Харажат" });
   await form.getByLabel("Сумма, сўм").fill("150 000");
   await form.getByLabel("Харажат ёки даромад тури").selectOption({ label: "Ёқилғи" });

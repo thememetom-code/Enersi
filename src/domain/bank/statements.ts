@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type Db, type DbOrTx, withActor } from "@/db/client";
 import { bankImports, bankLines, cashAccounts, cashDayCloses, cashEntries, partners, users } from "@/db/schema";
 import { type EntryInput, createEntry, sumMoney } from "../cash";
+import { type ListSpec, type ListState, amountQuery, isDay, likeText, oneOf } from "@/lib/list";
 import { UserError } from "../errors";
 import { fileHash, parseStatement } from "./parse";
 
@@ -185,15 +186,41 @@ export async function listImports(db: Db, accountId: string) {
   }));
 }
 
-/** An account's lines, the ones needing a person first, each with its entry or its possible entries. */
-export async function listLines(db: Db, accountId: string, status?: "unmatched" | "matched" | "ignored") {
+export type BankLineFilter = "status" | "direction" | "from" | "to";
+export const BANK_LINE_LIST: ListSpec<BankLineFilter> = {
+  sorts: ["date", "amount"],
+  defaultSort: "status",
+  filters: { status: oneOf("unmatched", "matched", "ignored", "all"), direction: oneOf("in", "out"), from: isDay, to: isDay },
+};
+/** The page opens on the lines still needing a person. */
+export const lineStatus = (s: ListState<BankLineFilter>) => (s.f.status ?? "unmatched") as "unmatched" | "matched" | "ignored" | "all";
+
+/**
+ * An account's lines as filtered on screen, the ones needing a person first, each with its entry and,
+ * on the page (not in an export), the entries it could be.
+ */
+export async function listLines(db: Db, accountId: string, s: ListState<BankLineFilter>, opts: { all?: boolean } = {}) {
+  const status = lineStatus(s);
+  const q = s.q.trim();
+  const amount = amountQuery(q);
+  const like = `%${likeText(q)}%`;
+  const dir = s.dir === "desc" ? desc : asc;
   const rows = await db.select({ l: bankLines, partnerName: partners.name, e: cashEntries }).from(bankLines)
     .leftJoin(partners, eq(partners.id, bankLines.partnerId)).leftJoin(cashEntries, eq(cashEntries.id, bankLines.cashEntryId))
-    .where(and(eq(bankLines.cashAccountId, accountId), status ? eq(bankLines.status, status) : undefined))
-    .orderBy(sql`case ${bankLines.status} when 'unmatched' then 0 when 'matched' then 1 else 2 end`, desc(bankLines.lineDate), asc(bankLines.createdAt));
+    .where(and(
+      eq(bankLines.cashAccountId, accountId), status !== "all" ? eq(bankLines.status, status) : undefined,
+      s.f.direction ? eq(bankLines.direction, s.f.direction as "in" | "out") : undefined,
+      s.f.from ? gte(bankLines.lineDate, s.f.from) : undefined, s.f.to ? lte(bankLines.lineDate, s.f.to) : undefined,
+      q ? or(
+        ilike(bankLines.counterpartyName, like), ilike(bankLines.purpose, like), ilike(bankLines.docNumber, like), ilike(bankLines.counterpartyTaxId, like),
+        ilike(partners.name, like), ...(amount ? [sql`${bankLines.amount}::text like ${`${amount}%`}`] : []),
+      ) : undefined,
+    ))
+    .orderBy(...(s.sort === "amount" ? [dir(bankLines.amount)] : s.sort === "date" ? [dir(bankLines.lineDate)]
+      : [sql`case ${bankLines.status} when 'unmatched' then 0 when 'matched' then 1 else 2 end`, desc(bankLines.lineDate)]), asc(bankLines.createdAt));
   return Promise.all(rows.map(async ({ l, partnerName, e }) => ({
     ...l, partnerName, entry: e,
-    suggestions: l.status === "unmatched" ? (await candidates(db, l, 31)).sort((a, b) => Math.abs(Date.parse(a.entryDate) - Date.parse(l.lineDate)) - Math.abs(Date.parse(b.entryDate) - Date.parse(l.lineDate))).slice(0, 5) : [],
+    suggestions: l.status === "unmatched" && !opts.all ? (await candidates(db, l, 31)).sort((a, b) => Math.abs(Date.parse(a.entryDate) - Date.parse(l.lineDate)) - Math.abs(Date.parse(b.entryDate) - Date.parse(l.lineDate))).slice(0, 5) : [],
   })));
 }
 

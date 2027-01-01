@@ -11,12 +11,12 @@ import { current } from "./auth";
  * For short pages with several tables (companies, destinations and types): one Excel file with a sheet for each.
  * Excel only; CSV holds one table.
  */
-export async function workbookResponse(userId: string, opts: { page: string; fileName: string; sheets: Sheet<never>[] }) {
+export async function workbookResponse(userId: string, opts: { page: string; fileName: string; sheets: Sheet<never>[]; filters?: Record<string, unknown>; dated?: boolean }) {
   const body = await writeWorkbook(opts.sheets);
   await withActor(getDb(), { userId }, (tx) => tx.insert(dataExports).values({
-    userId, page: opts.page, filters: {}, format: "xlsx", rowCount: (opts.sheets as unknown as Sheet<unknown>[]).reduce((n, s) => n + s.rows.length, 0),
+    userId, page: opts.page, filters: opts.filters ?? {}, format: "xlsx", rowCount: (opts.sheets as unknown as Sheet<unknown>[]).reduce((n, s) => n + s.rows.length, 0),
   }));
-  const name = `${opts.fileName}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const name = opts.dated === false ? `${opts.fileName}.xlsx` : `${opts.fileName}-${new Date().toISOString().slice(0, 10)}.xlsx`;
   return new NextResponse(new Uint8Array(body), {
     headers: {
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

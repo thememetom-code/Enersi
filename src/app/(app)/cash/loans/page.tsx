@@ -3,7 +3,9 @@ import { Shell } from "@/components/shell";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { can, visibleCompanyIds } from "@/domain/access/access";
-import { holderOptions, listLoans } from "@/domain/balances";
+import { LOAN_LIST, filterLoans, holderOptions, listLoans } from "@/domain/balances";
+import { ListToolbar, SortTh } from "@/components/list";
+import { readList } from "@/lib/list";
 import { today } from "@/domain/cash";
 import { formatDate, formatMoney } from "@/lib/format";
 import { requirePage } from "@/server/auth";
@@ -21,7 +23,13 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
   const { t } = c;
   const db = getDb();
   const ids = visibleCompanyIds(c.access, "cash");
-  const [loans, options] = await Promise.all([listLoans(db, ids), holderOptions(db, ids)]);
+  const sp = await searchParams;
+  const ls = readList(sp, LOAN_LIST);
+  const [all, options] = await Promise.all([listLoans(db, ids), holderOptions(db, ids)]);
+  const loans = filterLoans(all, ls);
+  const companies = c.access.companies.filter((x) => ids.includes(x.companyId));
+  const base = "/cash/loans";
+  const labels = { search: t("common.search"), clear: t("list.clear"), export: t("list.export"), excel: t("list.excel"), csv: t("list.csv"), import: t("list.import") };
   const now = today();
   const approve = (l: { lenderCompanyId: string; borrowerCompanyId: string }) =>
     can(c.access, "cash", "approve", l.lenderCompanyId) && can(c.access, "cash", "approve", l.borrowerCompanyId);
@@ -36,15 +44,33 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
   return (
     <Shell c={c} active="/cash">
       <PageHeader title={t("loan.title")} subtitle={t("loan.subtitle")} actions={<Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link>} />
-      <Flash {...flashFrom(t as never, await searchParams)} />
+      <Flash {...flashFrom(t as never, sp)} />
+      <ListToolbar base={base} state={ls} placeholder={t("loan.search_hint")} exportBase={`${base}/export`} labels={labels}
+        filters={<>
+          <Select name="state" defaultValue={ls.f.state ?? ""} aria-label={t("common.status")} className="!w-44">
+            <option value="">{t("common.status")}: {t("common.all")}</option>
+            {(["draft", "open", "overdue", "repaid", "cancelled"] as const).map((k) => <option key={k} value={k}>{t(`loan.st.${k}` as never)}</option>)}
+          </Select>
+          {companies.length > 1 && (
+            <Select name="company" defaultValue={ls.f.company ?? ""} aria-label={t("common.company")} className="!w-44">
+              <option value="">{t("common.company")}: {t("common.all")}</option>
+              {companies.map((x) => <option key={x.companyId} value={x.companyId}>{x.companyName}</option>)}
+            </Select>
+          )}
+          <Select name="between" defaultValue={ls.f.between ?? ""} aria-label={t("loan.between_companies")} className="!w-52">
+            <option value="">{t("loan.any_companies")}</option><option value="yes">{t("loan.between_companies")}</option><option value="no">{t("loan.same_company")}</option>
+          </Select>
+          <Input type="date" name="from" defaultValue={ls.f.from ?? ""} aria-label={t("common.from")} className="!w-40" />
+          <Input type="date" name="to" defaultValue={ls.f.to ?? ""} aria-label={t("common.to")} className="!w-40" />
+        </>} />
 
       <Card flush>
         {loans.length === 0 ? <Empty>{t("loan.empty")}</Empty> : (
           <TableWrap minWidth={960}>
             <thead><tr>
-              <th scope="col">{t("common.date")}</th><th scope="col">{t("loan.lender")}</th><th scope="col">{t("loan.borrower")}</th>
-              <th scope="col" className="text-right">{t("loan.lent")}</th><th scope="col" className="text-right">{t("loan.repaid")}</th><th scope="col" className="text-right">{t("loan.left")}</th>
-              <th scope="col">{t("loan.due")}</th><th scope="col">{t("common.status")}</th>
+              <SortTh base={base} state={ls} col="date">{t("common.date")}</SortTh><th scope="col">{t("loan.lender")}</th><th scope="col">{t("loan.borrower")}</th>
+              <SortTh base={base} state={ls} col="amount" className="text-right">{t("loan.lent")}</SortTh><th scope="col" className="text-right">{t("loan.repaid")}</th><SortTh base={base} state={ls} col="left" className="text-right">{t("loan.left")}</SortTh>
+              <SortTh base={base} state={ls} col="due">{t("loan.due")}</SortTh><th scope="col">{t("common.status")}</th>
             </tr></thead>
             <tbody>
               {loans.map((l) => (

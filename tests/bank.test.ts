@@ -2,13 +2,15 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { withActor } from "@/db/client";
 import { bankImports, bankLines, cashAccounts, cashEntries, cashEntryTypes, partners, projects } from "@/db/schema";
-import { entryForLine, ignoreLine, importStatement, linkLine, listImports, listLines, unlinkLine } from "@/domain/bank/statements";
+import { BANK_LINE_LIST, entryForLine, ignoreLine, importStatement, linkLine, listImports, listLines, unlinkLine } from "@/domain/bank/statements";
 import { approveEntry, cancelEntry, createEntry } from "@/domain/cash";
 import { gaps } from "@/domain/reconciliation";
+import { readList } from "@/lib/list";
 import { testDb } from "./db";
 import { companyId, makeUser } from "./helpers";
 
 const db = testDb();
+const ALL_LINES = readList({ status: "all" }, BANK_LINE_LIST);
 const rule = (re: RegExp) => ({ cause: { message: expect.stringMatching(re) } });
 const rnd = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join("");
 
@@ -72,11 +74,23 @@ describe("bank statements", () => {
     const [acc] = await db.select().from(cashAccounts).where(eq(cashAccounts.id, s.bank.id));
     expect(acc!.bankAccountNumber).toBe(s.ours);
 
-    const lines = await listLines(db, s.bank.id);
+    const lines = await listLines(db, s.bank.id, ALL_LINES);
     const byNo = (n: string) => lines.find((l) => l.docNumber === n)!;
     expect(byNo("1")).toMatchObject({ status: "matched", cashEntryId: top });
     expect(byNo("2")).toMatchObject({ status: "matched", partnerId: s.client.id });
     expect(byNo("2").entry).toMatchObject({ kind: "customer_in", status: "draft", partnerId: s.client.id, amount: "12000000.00", entryDate: "2026-12-05" });
+
+    // The page's filters: unmatched lines by default, then direction, search (text, tax number, amount), dates and sort.
+    const view = (f: Record<string, string>) => listLines(db, s.bank.id, readList(f, BANK_LINE_LIST)).then((x) => x.map((l) => l.docNumber));
+    expect(await view({})).toEqual(["4", "3"]);
+    expect(await view({ status: "matched", sort: "amount", dir: "desc" })).toEqual(["2", "1"]);
+    expect(await view({ status: "all", direction: "in", sort: "date", dir: "asc" })).toEqual(["1", "2"]);
+    expect(await view({ status: "all", q: "комиссия" })).toEqual(["3"]);
+    expect(await view({ status: "all", q: s.tin })).toEqual(["2"]);
+    expect(await view({ status: "all", q: "12 000 000" })).toEqual(["2"]);
+    expect(await view({ status: "all", q: "15000" })).toEqual(["3"]);
+    expect(await view({ status: "all", from: "2026-12-06", to: "2026-12-06" })).toEqual(["3"]);
+    expect((await listLines(db, s.bank.id, readList({}, BANK_LINE_LIST), { all: true })).every((l) => l.suggestions.length === 0)).toBe(true);
 
     // The reconciliation view shows what the bank did that nobody recorded, including the draft.
     const missing = (await gaps(db, [s.en])).filter((g) => g.source === "bank" && g.accountId === s.bank.id);
@@ -101,7 +115,7 @@ describe("bank statements", () => {
 
     // Cancelling the matched entry sends its line back to wait for the right record.
     await cancelEntry(db, s.acc.id, top, "нотўғри киритилган", "2026-12-10");
-    expect((await listLines(db, s.bank.id)).find((l) => l.docNumber === "1")).toMatchObject({ status: "unmatched", cashEntryId: null });
+    expect((await listLines(db, s.bank.id, ALL_LINES)).find((l) => l.docNumber === "1")).toMatchObject({ status: "unmatched", cashEntryId: null });
   });
 
   it("skips a file loaded before and lines from an overlapping statement, and checks the account number", async () => {
@@ -113,7 +127,7 @@ describe("bank statements", () => {
     await expect(importStatement(db, s.acc.id, s.bank.id, { name: "1-copy.txt", bytes: first })).rejects.toMatchObject({ key: "bank.same_file" });
     const r = await importStatement(db, s.acc.id, s.bank.id, { name: "2.txt", bytes: oneC(s.ours, "01.12.2026", "04.12.2026", "0.00", "400000.00", [a, b]) });
     expect(r).toMatchObject({ lines: 2, fresh: 1 });
-    expect(await listLines(db, s.bank.id)).toHaveLength(2);
+    expect(await listLines(db, s.bank.id, ALL_LINES)).toHaveLength(2);
 
     await expect(importStatement(db, s.acc.id, s.bank.id, { name: "3.txt", bytes: oneC(`2020800090${rnd(10)}`, "05.12.2026", "05.12.2026", "0", "0", [b]) }))
       .rejects.toMatchObject({ key: "bank.wrong_account", params: { number: s.ours } });
@@ -137,7 +151,7 @@ describe("bank statements", () => {
       { no: "1", date: "03.12.2026", amount: "100.00", out: false, name: "Асосчи", purpose: "Тўлдириш" },
     ]) });
     expect(r).toMatchObject({ matched: 0, unmatched: 1 });
-    const [line] = await listLines(db, s.bank.id);
+    const [line] = await listLines(db, s.bank.id, ALL_LINES);
     expect(line!.suggestions).toHaveLength(2);
     const [imp] = await listImports(db, s.bank.id);
     expect(imp).toMatchObject({ openingBalance: "0.00", appOpening: "0.00", closingBalance: "150.00", appClosing: "200.00", closingDiff: "-50.00" });

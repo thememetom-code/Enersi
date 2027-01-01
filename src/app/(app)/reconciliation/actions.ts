@@ -16,7 +16,11 @@ import * as svc from "@/domain/reconciliation";
 import { requireAction } from "@/server/auth";
 import { attempt, opt, str } from "@/server/forms";
 
-const BACK = "/reconciliation";
+/** Back to the gap list view the person was on (filters, search, sort). */
+const back = (f: FormData) => {
+  const view = opt(f, "view");
+  return view && (view === "/reconciliation" || view.startsWith("/reconciliation?")) ? view : "/reconciliation";
+};
 
 async function entryCompany(id: string) {
   const e = await getEntry(getDb(), id);
@@ -31,7 +35,7 @@ async function officialCompany(id: string) {
 }
 
 export async function setDocumentsAction(f: FormData) {
-  await attempt(BACK, async () => {
+  await attempt(back(f), async () => {
     const companyId = await entryCompany(str(f, "id"));
     const c = await requireAction("reconciliation", "create", companyId);
     await svc.setDocumentsStatus(getDb(), c.user.id, str(f, "id"), { status: str(f, "status"), dueDate: opt(f, "dueDate"), responsibleId: opt(f, "responsibleId") },
@@ -40,14 +44,14 @@ export async function setDocumentsAction(f: FormData) {
 }
 
 export async function markNotOfficialAction(f: FormData) {
-  await attempt(BACK, async () => {
+  await attempt(back(f), async () => {
     const c = await requireAction("reconciliation", "approve", await entryCompany(str(f, "id")));
     await svc.markNotOfficial(getDb(), c.user.id, str(f, "id"), str(f, "reason"));
   });
 }
 
 export async function postAction(f: FormData) {
-  await attempt(BACK, async () => {
+  await attempt(back(f), async () => {
     const c = await requireAction("official", "create", await entryCompany(str(f, "id")));
     await svc.postToOfficial(getDb(), c.user.id, {
       links: [{ cashEntryId: str(f, "id"), amount: str(f, "amount") }], date: str(f, "date"),
@@ -60,28 +64,28 @@ export async function addOfficialAction(f: FormData) {
   const companyId = str(f, "companyId");
   const c = await requireAction("official", "approve", companyId);
   const kind = str(f, "kind") === "unmatched" ? "unmatched" : "official_only";
-  await attempt(BACK, () => svc.addOfficialEntry(getDb(), c.user.id, kind, {
+  await attempt(back(f), () => svc.addOfficialEntry(getDb(), c.user.id, kind, {
     companyId, date: str(f, "date"), amount: str(f, "amount"), debitAccount: opt(f, "debit"), creditAccount: opt(f, "credit"),
     documentRef: opt(f, "documentRef"), description: opt(f, "description"), reason: opt(f, "reason"),
   }).then(() => undefined));
 }
 
 export async function linkUnmatchedAction(f: FormData) {
-  await attempt(BACK, async () => {
+  await attempt(back(f), async () => {
     const c = await requireAction("official", "create", await officialCompany(str(f, "id")));
     await svc.linkUnmatched(getDb(), c.user.id, str(f, "id"), str(f, "cashEntryId"));
   });
 }
 
 export async function markOfficialOnlyAction(f: FormData) {
-  await attempt(BACK, async () => {
+  await attempt(back(f), async () => {
     const c = await requireAction("official", "approve", await officialCompany(str(f, "id")));
     await svc.markOfficialOnly(getDb(), c.user.id, str(f, "id"), str(f, "reason"));
   });
 }
 
 export async function cancelOfficialAction(f: FormData) {
-  await attempt(BACK, async () => {
+  await attempt(back(f), async () => {
     const c = await requireAction("official", "approve", await officialCompany(str(f, "id")));
     await svc.cancelOfficial(getDb(), c.user.id, str(f, "id"), str(f, "reason"));
   });

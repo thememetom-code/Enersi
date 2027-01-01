@@ -10,7 +10,12 @@ import { UserError } from "@/domain/errors";
 import { requireAction } from "@/server/auth";
 import { attempt, opt, str } from "@/server/forms";
 
-const back = (f: FormData) => `/cash/${str(f, "accountId")}/bank${str(f, "show") === "all" ? "?show=all" : ""}`;
+/** Back to the view of lines the person was on (filters, search, sort), if it is this account's page. */
+const back = (f: FormData) => {
+  const page = `/cash/${str(f, "accountId")}/bank`;
+  const view = opt(f, "view");
+  return view && (view === page || view.startsWith(`${page}?`)) ? view : page;
+};
 
 async function company(accountId: string) {
   const a = await getAccount(getDb(), accountId);

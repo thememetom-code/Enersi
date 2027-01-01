@@ -3,11 +3,12 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-
 import { alias } from "drizzle-orm/pg-core";
 import { type Db, type DbOrTx, withActor } from "@/db/client";
 import {
-  CASH_KINDS, type CashKind, approvalRules, bankLines, cashAccountCompanies, cashAccounts, cashDayCloses, cashEntries, cashEntryTypes,
+  CASH_KINDS, type CashKind, ENTRY_STATUSES, OFFICIAL_STATUSES, approvalRules, bankLines, cashAccountCompanies, cashAccounts, cashDayCloses, cashEntries, cashEntryTypes,
   companies, costCentres, partners, projects, users,
 } from "@/db/schema";
 import { formatDate, formatMoney } from "@/lib/format";
 import { holderBalance } from "./balances";
+import { type ListSpec, type ListState, amountMatches, amountQuery, isDay, isUuid, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 
 /** Kinds a person enters one by one; transfers are entered as one document with two sides. */
@@ -130,6 +131,58 @@ export async function ledger(db: Db, accountId: string, from: string, to: string
       costCentreName: r.costCentreName, counterName: r.counterName, creatorName: r.creatorName, balanceAfter: r.e.status === "draft" ? null : running };
   });
   return { opening: opening[0]?.total ?? "0.00", rows: out, closing: running };
+}
+
+export type LedgerFilter = "from" | "to" | "kind" | "status" | "official" | "company" | "project" | "centre" | "type";
+export const LEDGER_LIST: ListSpec<LedgerFilter> = {
+  sorts: ["date", "amount"],
+  defaultSort: "date",
+  filters: {
+    from: isDay, to: isDay, kind: oneOf(...CASH_KINDS), status: oneOf(...ENTRY_STATUSES), official: oneOf(...OFFICIAL_STATUSES),
+    company: isUuid, project: (v) => v === "none" || isUuid(v), centre: isUuid, type: isUuid,
+  },
+};
+
+/** The period a ledger view covers: the chosen dates, else the last 30 days up to today. */
+export function ledgerPeriod(s: ListState<LedgerFilter>) {
+  const to = s.f.to && s.f.to <= today() ? s.f.to : today();
+  const d = new Date(`${to}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 30);
+  const from = s.f.from && s.f.from <= to ? s.f.from : d.toISOString().slice(0, 10);
+  return { from, to };
+}
+
+type LedgerRow = Awaited<ReturnType<typeof ledger>>["rows"][number];
+
+/**
+ * A ledger view with filters. The account's opening and closing balances, and each row's balance after it,
+ * stay those of the whole account: a filter only hides rows. `shown` sums what is left on screen.
+ */
+export async function filteredLedger(db: Db, accountId: string, s: ListState<LedgerFilter>) {
+  const { from, to } = ledgerPeriod(s);
+  const book = await ledger(db, accountId, from, to);
+  const f = s.f;
+  const q = s.q.toLowerCase();
+  const amount = amountQuery(s.q);
+  const keep = (e: LedgerRow) =>
+    (!f.kind || e.kind === f.kind) && (!f.status || e.status === f.status) && (!f.official || (e.status !== "draft" && e.officialStatus === f.official))
+    && (!f.company || e.companyId === f.company) && (!f.type || e.entryTypeId === f.type) && (!f.centre || e.costCentreId === f.centre)
+    && (!f.project || (f.project === "none" ? !e.projectId && !e.costCentreId : e.projectId === f.project))
+    && (!q || [e.partnerName, e.typeName, e.projectName, e.costCentreName, e.counterName, e.payee, e.comment, e.creatorName, e.cancelReason]
+      .some((x) => x?.toLowerCase().includes(q)) || amountMatches(amount, e.amount));
+  let rows = book.rows.filter(keep);
+  if (s.sort === "amount") rows = [...rows].sort((a, b) => Number(a.amount) - Number(b.amount));
+  if (s.dir === "desc") rows = [...rows].reverse();
+  // Drafts don't count yet; cancelled entries and their reversals both count, so together they make zero.
+  const counted = rows.filter((e) => e.status !== "draft");
+  return {
+    ...book, from, to, rows,
+    shown: {
+      count: rows.length,
+      in: sumMoney(counted.filter((e) => !e.signedAmount.startsWith("-")).map((e) => e.signedAmount)),
+      out: sumMoney(counted.filter((e) => e.signedAmount.startsWith("-")).map((e) => e.signedAmount.slice(1))),
+    },
+  };
 }
 
 export async function getEntry(db: DbOrTx, id: string) {

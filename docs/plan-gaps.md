@@ -49,10 +49,16 @@ The owner's standing request, now a rule in `CLAUDE.md`: every list page gets se
 | Change history | A new filter for the kind of change (created, changed, archived, restored). Export to Excel and CSV of the filtered view, up to 50,000 rows |
 | Nightly copy report | Search, and filters for differences only or matches only and for the kind of check. Export of one night's checks |
 | Companies and investors, destinations and types | Short setup lists edited on the page, so only an Excel export: one file with a sheet for each table |
+| Cash ledger (stage 3 branch) | Search by partner, type, project, comment, person or amount. Filters for dates, entry kind, status, official status, company (shared kassa), type, project (including "shared") and cost centre. Sorting by date or amount. A filter only hides rows: each row's balance and the period's opening and closing stay those of the whole account, and a line below sums what is shown (drafts not counted). Approving or cancelling keeps the filtered view. Export to Excel and CSV |
+| Balances of projects, the workshop and shared money (stage 3) | Search, filters for kind, company and below, above or not zero. Sorting by name, company, received, paid or balance. Export |
+| Loans between projects (stage 3) | Search by side, company or reason. Filters for state (draft, not repaid, overdue, repaid, cancelled), company, between companies or not, and dates. Sorting by date, amount, what is left or due date. Export |
+| Bank statement lines (stage 3) | Opens on the lines still needing a person, as before. Filters for status, direction and dates, search by counterparty, tax number, purpose, number or amount, sorting by date or amount. Export with what each line was matched to |
+| Reconciliation view (stage 3) | Search, filters for gap, company, source (cash, bank, official), overdue and dates; sorting by date, amount, age or due date. The totals by company and month stay for all gaps. Actions keep the filtered view. Export |
+| Opening balances, debts between companies (stage 3) | Short pages with their own form, so an Excel export: openings as three sheets (accounts, projects and workshop, summary per company), a month's debts as two sheets (one row per pair of companies, then every record) |
 
-Left out on purpose: the partner duplicates and catalog unit problems queues (short work lists), and detail pages.
+Left out on purpose: the partner duplicates and catalog unit problems queues (short work lists), and detail pages. No import on the cash pages beyond bank statements: opening balances are one approved entry per account and company, entered by an approver beside the old app's figure, and a file would not make that safer. An amount search ("1 250 000") matches amounts that start with it, so "1000" finds 1,000 and 10,000 but not 100.
 
-Still to do: the cash pages on the stage 3 branch (ledger, loans, openings, debts between companies, bank lines) get the same tools before that branch is merged. Every export is logged in `core.data_exports`; there is no page that shows the log yet.
+Every export is logged in `core.data_exports`; there is no page that shows the log yet.
 
 ## Stage 3 (cash), first part — on branch `stage3/cash`, not released
 

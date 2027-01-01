@@ -4,7 +4,9 @@ import { Shell } from "@/components/shell";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { can, visibleCompanyIds } from "@/domain/access/access";
-import { listImports, listLines } from "@/domain/bank/statements";
+import { BANK_LINE_LIST, lineStatus, listImports, listLines } from "@/domain/bank/statements";
+import { ListToolbar, SortTh } from "@/components/list";
+import { listHref, readList } from "@/lib/list";
 import { SINGLE_KINDS, entryFormLists, listAccounts } from "@/domain/cash";
 import { formatDate, formatMoney } from "@/lib/format";
 import { requirePage } from "@/server/auth";
@@ -22,11 +24,15 @@ export default async function BankStatementPage({ params, searchParams }: { para
   const me = (await listAccounts(db, visibleCompanyIds(c.access, "cash"))).find((a) => a.id === id);
   if (!me || (me.kind !== "bank" && me.kind !== "card")) notFound();
   const companyId = me.companyIds[0]!;
-  const all = sp.show === "all";
-  const [imports, lines, lists] = await Promise.all([listImports(db, id), listLines(db, id, all ? undefined : "unmatched"), entryFormLists(db, [companyId])]);
+  const base = `/cash/${id}/bank`;
+  // Old links said ?show=all.
+  const ls = readList(sp.show === "all" && !sp.status ? { ...sp, status: "all" } : sp, BANK_LINE_LIST);
+  const status = lineStatus(ls);
+  const [imports, lines, lists] = await Promise.all([listImports(db, id), listLines(db, id, ls), entryFormLists(db, [companyId])]);
+  const labels = { search: t("common.search"), clear: t("list.clear"), export: t("list.export"), excel: t("list.excel"), csv: t("list.csv"), import: t("list.import") };
   const mayCreate = can(c.access, "cash", "create", companyId);
   const mayIgnore = can(c.access, "cash", "approve", companyId);
-  const keep = (lineId: string) => <><input type="hidden" name="accountId" value={id} /><input type="hidden" name="lineId" value={lineId} />{all && <input type="hidden" name="show" value="all" />}</>;
+  const keep = (lineId: string) => <><input type="hidden" name="accountId" value={id} /><input type="hidden" name="lineId" value={lineId} /><input type="hidden" name="view" value={listHref(base, ls, { page: ls.page })} /></>;
   const details = (label: string, children: React.ReactNode, tone = "") => (
     <details><summary className={`cursor-pointer text-sm font-semibold ${tone}`}>{label}</summary><div className="pt-2">{children}</div></details>
   );
@@ -55,15 +61,26 @@ export default async function BankStatementPage({ params, searchParams }: { para
       )}
 
       <Card title={t("bank.lines")} flush>
-        <div className="flex gap-4 px-5 pt-4 text-sm font-semibold">
-          <Link href={`/cash/${id}/bank`} aria-current={!all ? "page" : undefined} className={!all ? "underline" : ""}>{t("bank.filter_unmatched")}</Link>
-          <Link href={`/cash/${id}/bank?show=all`} aria-current={all ? "page" : undefined} className={all ? "underline" : ""}>{t("bank.filter_all")}</Link>
+        <div className="px-5 pt-4">
+          <ListToolbar base={base} state={ls} placeholder={t("bank.search_hint")} exportBase={`${base}/export`} labels={labels}
+            filters={<>
+              <Select name="status" defaultValue={status} aria-label={t("common.status")} className="!w-48">
+                <option value="unmatched">{t("bank.filter_unmatched")}</option>
+                <option value="matched">{t("bank.st.matched")}</option><option value="ignored">{t("bank.st.ignored")}</option>
+                <option value="all">{t("bank.filter_all")}</option>
+              </Select>
+              <Select name="direction" defaultValue={ls.f.direction ?? ""} aria-label={t("bank.direction")} className="!w-40">
+                <option value="">{t("bank.direction")}: {t("common.all")}</option><option value="in">{t("cash.in")}</option><option value="out">{t("cash.out")}</option>
+              </Select>
+              <Input type="date" name="from" defaultValue={ls.f.from ?? ""} aria-label={t("common.from")} className="!w-40" />
+              <Input type="date" name="to" defaultValue={ls.f.to ?? ""} aria-label={t("common.to")} className="!w-40" />
+            </>} />
         </div>
-        {lines.length === 0 ? <Empty>{imports.length === 0 ? t("bank.empty") : t("bank.none_left")}</Empty> : (
+        {lines.length === 0 ? <Empty>{imports.length === 0 ? t("bank.empty") : status === "unmatched" && !ls.q && !ls.f.direction && !ls.f.from && !ls.f.to ? t("bank.none_left") : t("common.empty")}</Empty> : (
           <TableWrap minWidth={1000}>
             <thead><tr>
-              <th scope="col">{t("common.date")}</th><th scope="col">{t("bank.counterparty")}</th><th scope="col">{t("bank.purpose")}</th>
-              <th scope="col" className="text-right">{t("cash.amount")}</th><th scope="col">{t("common.status")}</th>
+              <SortTh base={base} state={ls} col="date">{t("common.date")}</SortTh><th scope="col">{t("bank.counterparty")}</th><th scope="col">{t("bank.purpose")}</th>
+              <SortTh base={base} state={ls} col="amount" className="text-right">{t("cash.amount")}</SortTh><th scope="col">{t("common.status")}</th>
             </tr></thead>
             <tbody>
               {lines.map((l) => (

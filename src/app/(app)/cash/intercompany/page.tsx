@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExportMenu } from "@/components/list";
 import { Shell } from "@/components/shell";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
@@ -38,7 +39,7 @@ export default async function IntercompanyPage({ searchParams }: { searchParams:
 
   return (
     <Shell c={c} active="/cash">
-      <PageHeader title={t("ic.title")} subtitle={t("ic.subtitle")} actions={<Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link>} />
+      <PageHeader title={t("ic.title")} subtitle={t("ic.subtitle")} actions={<><ExportMenu href={() => `/cash/intercompany/export?month=${month}`} csv={false} labels={{ export: t("list.export"), excel: t("list.excel"), csv: t("list.csv") }} /><Link href="/cash" className="text-sm font-semibold">{t("common.back")}</Link></>} />
       <Flash {...flashFrom(t as never, sp)} />
       <form className="flex gap-3 items-end mb-5">
         <Field label={t("ic.month")}><Input type="month" name="month" defaultValue={month} max={now.slice(0, 7)} /></Field>
