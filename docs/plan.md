@@ -458,6 +458,7 @@ The links can be one to one, one to many or many to one: one cash payment can be
 #### Records on one side only
 
 - **Official only:** the accountant’s entries with no payment or real event behind them (depreciation, tax accruals, exchange differences, VAT adjustments). Here the official entry is the main record. They show in management reports as their own line, so the monthly bridge still adds up.
+- **Management record missing:** a real event that reaches the official side first, such as a bank statement line nobody entered, an incoming e-invoice from Didox with no purchase behind it, or an official payroll line for someone with no management pay. The app never treats these as official only. Bank statements and incoming e-invoices are checked against management records when they arrive, and anything unmatched becomes a draft management record for the person responsible to complete. The official entry stays in the reconciliation view as Management record missing until a management record is linked, or until the accountant marks it official only with a reason.
 - **Management only:** records that never belong in the official books, such as moving cash between the company’s own cash boxes, internal cost splits between projects, and plans and budgets. The accountant marks them Not for official books with a reason, and they stay visible in the monthly bridge.
 
 #### Official status
@@ -476,7 +477,7 @@ Every management record carries one official status, and the reconciliation view
 The management record keeps the real amount and the official entry keeps the documented amount. The app compares the amounts of linked records, and any difference shows in the reconciliation view per record and per person, and in the monthly bridge. Examples: full pay against official payroll, the amount paid against the e-invoice with VAT split out, a December payment against an act signed in January. A difference is never averaged out or hidden; the accountant records how it is settled.
 
 - **Entered once:** every real transaction starts in management. The only records made straight on the official side are the official-only entries above.
-- **The gap list:** the reconciliation view shows each record that isn’t posted or marked Not for official books, and each posted record whose official amount differs, with its amount, age, the missing document and who is responsible, with totals by company, project and month.
+- **The gap list:** the reconciliation view shows each record that isn’t posted or marked Not for official books, each posted record whose official amount differs, and each official entry with a management record missing, with its amount, age, the missing document and who is responsible, with totals by company, project and month.
 - **Nothing hidden:** no one can delete a record, hide it from the view or change its status without a reason. Corrections are reversals, every change keeps its history, and a closed month is locked.
 - **Alerts:** a record still pending after the agreed limit goes to the owner and the accountant in Telegram.
 - **Monthly bridge:** each month the view explains the difference between management profit and official profit: timing (an act signed the next month), records not yet documented, amount differences between linked records, records not for official books, and entries that exist only officially.
