@@ -36,12 +36,14 @@ type SyncTable = typeof legacyUsers | typeof partners | typeof categories | type
  */
 async function sync(
   tx: Tx, table: SyncTable, rows: LegacyRow[], map: (row: LegacyRow) => Record<string, unknown> | null,
+  /** Fields filled on unchanged records too, but only while they are empty here (fields added after the first copy). */
+  fill: string[] = [],
 ): Promise<{ added: number; updated: number; archived: number; skipped: number }> {
   // Drizzle can't type an update over a union of tables; the shapes are checked by the database.
    
   const t = table as any;
   const existing = new Map(
-    ((await tx.select({ id: t.id, legacyId: t.legacyId, archivedAt: t.archivedAt }).from(t).where(isNotNull(t.legacyId))) as { id: string; legacyId: string; archivedAt: Date | null }[])
+    ((await tx.select({ id: t.id, legacyId: t.legacyId, archivedAt: t.archivedAt, ...Object.fromEntries(fill.map((f) => [f, t[f]])) }).from(t).where(isNotNull(t.legacyId))) as ({ id: string; legacyId: string; archivedAt: Date | null } & Record<string, unknown>)[])
       .map((e) => [e.legacyId, e]),
   );
   let added = 0, updated = 0, archived = 0, skipped = 0;
@@ -58,7 +60,14 @@ async function sync(
     // Map every record, so each night's report lists every problem, not only those in changed records.
     const values = map(row);
     if (!values) { skipped++; continue; }
-    if (cur && !row.changed) continue;
+    if (cur && !row.changed) {
+      const missing = Object.fromEntries(fill.filter((f) => cur[f] == null && values[f] != null).map((f) => [f, values[f]]));
+      if (Object.keys(missing).length) {
+        await tx.update(t).set(missing).where(eq(t.id, cur.id));
+        updated++;
+      }
+      continue;
+    }
     if (!cur) toInsert.push({ ...values, legacyId: row.oldId });
     else {
       await tx.update(t).set(values).where(eq(t.id, cur.id));
@@ -166,7 +175,7 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
     if (code && !/^\d{17}$/.test(code)) findings.push({ kind: "bad_ikpu", subject: name, ok: false, actual: code, detail: { old_id: r.oldId } });
     const ikpu = code && /^\d{17}$/.test(code) ? code : undefined;
     return { name, baseUnit: base, sku: pickText(r.data, FIELDS.sku), categoryId: cat ? (catIds.get(cat) ?? null) : null, ...(ikpu ? { ikpu } : {}) };
-  });
+  }, ["ikpu"]);
 
   // Warehouses and projects belong to a company; cash accounts may be shared.
   const needCompany = (r: LegacyRow, what: string) => {
@@ -191,7 +200,7 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
     if (rawKind && !kind) unknownKinds.set(rawKind, (unknownKinds.get(rawKind) ?? 0) + 1);
     const managerName = pickText(r.data, FIELDS.manager);
     return { name, companyId, legacyStatus: pickText(r.data, FIELDS.status), ...(kind ? { kind } : {}), ...(managerName ? { managerName } : {}) };
-  });
+  }, ["kind", "managerName"]);
   for (const [k, n] of unknownKinds) findings.push({ kind: "unknown_project_kind", subject: k, ok: false, actual: String(n) });
   stats.cash_accounts = await sync(tx, cashAccounts, await rowsOf("accounts"), (r) => {
     const name = pickText(r.data, FIELDS.name);

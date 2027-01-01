@@ -195,5 +195,17 @@ describe("copy taken from the old app's database (one table per type, snake_case
     expect(it["k-i1"]).toBe("12345678901234567");
     expect(it["k-i2"]).toBeNull();
     expect(f.of("bad_ikpu").map((x) => x.subject)).toContain("Kabel Bad IKPU");
+
+    // Records copied before these fields existed get them on a later night, without any change in the old app.
+    await db.execute(sql`update core.projects set kind = null, manager_name = null where legacy_id = 'k-p1'`);
+    await db.execute(sql`update core.items set ikpu = null where legacy_id = 'k-i1'`);
+    await db.execute(sql`update core.projects set kind = 'production' where legacy_id = 'k-p2'`);
+    const r2 = await runNightlyImport(db, { sourceFile: src, dataDir, alert: false, now: new Date(Date.now() + 86_400_000) });
+    expect(r2.status).not.toBe("failed");
+    const again = Object.fromEntries((await db.select().from(projects).where(isNotNull(projects.legacyId))).map((p) => [p.legacyId, p]));
+    expect(again["k-p1"]).toMatchObject({ kind: "both", managerName: "Ali" });
+    expect(again["k-p2"]!.kind).toBe("production");
+    const [i1] = await db.select().from(items).where(eq(items.legacyId, "k-i1"));
+    expect(i1!.ikpu).toBe("12345678901234567");
   });
 });
