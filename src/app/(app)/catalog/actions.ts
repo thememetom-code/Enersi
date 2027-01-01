@@ -7,13 +7,13 @@ import { attempt, opt, str } from "@/server/forms";
 
 export async function createItemAction(f: FormData) {
   const c = await requireAction("catalog", "create");
-  await attempt("/catalog/new", async () => `/catalog/${await svc.createItem(getDb(), c.user.id, { name: str(f, "name"), sku: opt(f, "sku"), categoryId: opt(f, "categoryId"), baseUnit: str(f, "baseUnit") })}`);
+  await attempt("/catalog/new", async () => `/catalog/${await svc.createItem(getDb(), c.user.id, { name: str(f, "name"), sku: opt(f, "sku"), categoryId: opt(f, "categoryId"), baseUnit: str(f, "baseUnit"), ikpu: opt(f, "ikpu") })}`);
 }
 
 export async function updateItemAction(f: FormData) {
   const c = await requireAction("catalog", "create");
   const id = str(f, "id");
-  await attempt(`/catalog/${id}`, () => svc.updateItem(getDb(), c.user.id, id, { name: str(f, "name"), sku: opt(f, "sku"), categoryId: opt(f, "categoryId") }));
+  await attempt(`/catalog/${id}`, () => svc.updateItem(getDb(), c.user.id, id, { name: str(f, "name"), sku: opt(f, "sku"), categoryId: opt(f, "categoryId"), ikpu: opt(f, "ikpu") }));
 }
 
 export async function archiveItemAction(f: FormData) {

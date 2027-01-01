@@ -51,18 +51,27 @@ export async function renameCategory(db: Db, actorId: string, id: string, name: 
   await withActor(db, { userId: actorId }, (tx) => tx.update(categories).set({ name: name.trim() }).where(eq(categories.id, id)));
 }
 
-export async function createItem(db: Db, actorId: string, input: { name: string; sku?: string; categoryId?: string; baseUnit: string }): Promise<string> {
+/** IKPU (product classification code): 17 digits, spaces ignored; empty is allowed. */
+function ikpuOf(v?: string) {
+  const code = v?.replace(/\s/g, "") || null;
+  if (code && !/^\d{17}$/.test(code)) throw new UserError("error.ikpu");
+  return code;
+}
+
+export async function createItem(db: Db, actorId: string, input: { name: string; sku?: string; categoryId?: string; baseUnit: string; ikpu?: string }): Promise<string> {
   if (input.name.trim().length < 2) throw new UserError("error.invalid");
+  const ikpu = ikpuOf(input.ikpu);
   return withActor(db, { userId: actorId }, async (tx) => {
-    const [i] = await tx.insert(items).values({ name: input.name.trim(), sku: input.sku?.trim() || null, categoryId: input.categoryId || null, baseUnit: input.baseUnit }).returning({ id: items.id });
+    const [i] = await tx.insert(items).values({ name: input.name.trim(), sku: input.sku?.trim() || null, categoryId: input.categoryId || null, baseUnit: input.baseUnit, ikpu }).returning({ id: items.id });
     return i!.id;
   });
 }
 
 /** Name, code and category can change; the base unit cannot (the database refuses it). */
-export async function updateItem(db: Db, actorId: string, id: string, input: { name: string; sku?: string; categoryId?: string }) {
+export async function updateItem(db: Db, actorId: string, id: string, input: { name: string; sku?: string; categoryId?: string; ikpu?: string }) {
   if (input.name.trim().length < 2) throw new UserError("error.invalid");
-  await withActor(db, { userId: actorId }, (tx) => tx.update(items).set({ name: input.name.trim(), sku: input.sku?.trim() || null, categoryId: input.categoryId || null }).where(eq(items.id, id)));
+  const ikpu = ikpuOf(input.ikpu);
+  await withActor(db, { userId: actorId }, (tx) => tx.update(items).set({ name: input.name.trim(), sku: input.sku?.trim() || null, categoryId: input.categoryId || null, ikpu }).where(eq(items.id, id)));
 }
 
 export async function setItemArchived(db: Db, actorId: string, id: string, archived: boolean) {

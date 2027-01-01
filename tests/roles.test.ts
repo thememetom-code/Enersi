@@ -7,21 +7,24 @@ import { companyId, makeUser } from "./helpers";
 
 const db = testDb();
 
-/** Foundation pages each role should see, given a role in Metal Flow only. */
+/** Pages each role should see, given a role in Metal Flow only. */
 const EXPECTED: Record<string, string[]> = {
-  owner: ["/companies", "/partners", "/catalog", "/users", "/history", "/imports"],
-  accountant: ["/companies", "/partners", "/catalog", "/history", "/imports"],
-  cashier: ["/partners"],
+  owner: ["/companies", "/partners", "/projects", "/catalog", "/lists", "/users", "/history", "/imports"],
+  accountant: ["/companies", "/partners", "/projects", "/catalog", "/lists", "/history", "/imports"],
+  cashier: ["/partners", "/lists"],
   warehouse: ["/catalog"],
   purchaser: ["/partners", "/catalog"],
-  production_manager: ["/catalog"],
+  production_manager: ["/projects", "/catalog"],
   workshop_head: ["/catalog"],
-  project_manager: ["/partners", "/catalog"],
+  project_manager: ["/partners", "/projects", "/catalog"],
   timekeeper: [],
   material_accountant: ["/catalog"],
-  foreman: [],
+  foreman: ["/projects"],
   hr: [],
   investor: [],
+  brigade_leader: ["/projects"],
+  director: ["/companies", "/partners", "/projects", "/catalog", "/lists"],
+  staff: [],
 };
 
 describe.each(Object.entries(EXPECTED))("role %s, in Metal Flow only", (role, pages) => {

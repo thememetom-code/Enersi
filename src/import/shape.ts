@@ -47,6 +47,10 @@ export const FIELDS = {
   ownership: ["ownership", "owner", "scope"],
   stockQty: ["opening_quantity", "quantity", "openingQuantity", "stock", "qty"],
   status: ["status"],
+  projectKind: ["kind", "projectType", "project_type"],
+  includesInstallation: ["includes_installation", "includesInstallation"],
+  manager: ["manager", "managerName", "manager_name"],
+  ikpu: ["standard_code", "ikpu", "mxik", "standardCode"],
   at: ["created_at", "createdAt", "timestamp", "date", "at", "time"],
   userRef: ["created_by_id", "user_id", "user_name", "userId", "user", "createdBy", "by"],
   entity: ["entity", "collection", "type", "model"],
@@ -125,5 +129,20 @@ export function decimal(v: unknown): string | null {
     const s = v.replace(/[\s\u00a0]/g, "").replace(",", ".");
     return /^-?\d+(\.\d+)?$/.test(s) ? s : null;
   }
+  return null;
+}
+
+/**
+ * The old app's project kind → installation, production or both. An unknown word gives null
+ * (reported, and the kind is left for a person to set).
+ */
+export function projectKind(kind: string | null | undefined, includesInstallation?: string | null): "installation" | "production" | "both" | null {
+  const k = (kind ?? "").toLowerCase();
+  const withInstall = /^(true|1|yes|ha|ҳа|да)$/i.test((includesInstallation ?? "").trim());
+  const prod = /prod|ishlab|ишлаб|производ|workshop|tsex|цех/.test(k);
+  const inst = /install|montaj|монтаж|o'rnat|ўрнат/.test(k);
+  if (/both|ikkala|иккала/.test(k) || (prod && inst)) return "both";
+  if (prod) return withInstall ? "both" : "production";
+  if (inst) return "installation";
   return null;
 }

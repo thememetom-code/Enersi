@@ -122,7 +122,7 @@ export const userCompanyRoles = core.table(
   ],
 );
 
-/** Maker and checker: actions above an amount need a second person. Amounts are set in phases 2 and 3. */
+/** Maker and checker: actions above an amount need a second person. Amounts are set from stage 3 (cash) on. */
 export const approvalRules = core.table(
   "approval_rules",
   {

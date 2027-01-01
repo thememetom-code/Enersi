@@ -2,7 +2,7 @@ import { eq, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { cashAccounts, categories, companies, items, legacyChanges, legacyUsers, partnerDuplicates, partners, projects, unitIssues, warehouses } from "@/db/schema";
 import { findDuplicates } from "@/domain/partners";
-import { FIELDS, NO_TAX_ID, ORG_TO_COMPANY, TYPE_KEYS, WAREHOUSE_TO_COMPANY, pick, pickText, unitCode } from "./shape";
+import { FIELDS, NO_TAX_ID, ORG_TO_COMPANY, TYPE_KEYS, WAREHOUSE_TO_COMPANY, pick, pickText, projectKind, unitCode } from "./shape";
 
 export type LegacyRow = { oldId: string; data: Record<string, unknown>; changed: boolean; removed: boolean };
 export type Finding = { kind: string; subject: string; ok: boolean; expected?: string | null; actual?: string | null; detail?: unknown };
@@ -162,7 +162,10 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
       findings.push({ kind: "unknown_unit", subject: name, ok: false, actual: unitWord, detail: { old_id: r.oldId } });
       return null;
     }
-    return { name, baseUnit: base, sku: pickText(r.data, FIELDS.sku), categoryId: cat ? (catIds.get(cat) ?? null) : null };
+    const code = pickText(r.data, FIELDS.ikpu)?.replace(/\s/g, "");
+    if (code && !/^\d{17}$/.test(code)) findings.push({ kind: "bad_ikpu", subject: name, ok: false, actual: code, detail: { old_id: r.oldId } });
+    const ikpu = code && /^\d{17}$/.test(code) ? code : undefined;
+    return { name, baseUnit: base, sku: pickText(r.data, FIELDS.sku), categoryId: cat ? (catIds.get(cat) ?? null) : null, ...(ikpu ? { ikpu } : {}) };
   });
 
   // Warehouses and projects belong to a company; cash accounts may be shared.
@@ -177,11 +180,19 @@ export async function cleanIntoCore(tx: Tx, runId: string): Promise<{ findings: 
     const companyId = byName && !pickText(r.data, FIELDS.org) ? (comps.find((c) => c.code === byName)?.id ?? needCompany(r, "warehouse")) : needCompany(r, "warehouse");
     return name && companyId ? { name, companyId } : null;
   });
+  const unknownKinds = new Map<string, number>();
   stats.projects = await sync(tx, projects, await rowsOf("projects"), (r) => {
     const name = pickText(r.data, FIELDS.name);
     const companyId = needCompany(r, "project");
-    return name && companyId ? { name, companyId, legacyStatus: pickText(r.data, FIELDS.status) } : null;
+    if (!name || !companyId) return null;
+    // Kind and manager come over only when the old app has them, so a value set in the new app isn't wiped.
+    const rawKind = pickText(r.data, FIELDS.projectKind);
+    const kind = projectKind(rawKind, pickText(r.data, FIELDS.includesInstallation));
+    if (rawKind && !kind) unknownKinds.set(rawKind, (unknownKinds.get(rawKind) ?? 0) + 1);
+    const managerName = pickText(r.data, FIELDS.manager);
+    return { name, companyId, legacyStatus: pickText(r.data, FIELDS.status), ...(kind ? { kind } : {}), ...(managerName ? { managerName } : {}) };
   });
+  for (const [k, n] of unknownKinds) findings.push({ kind: "unknown_project_kind", subject: k, ok: false, actual: String(n) });
   stats.cash_accounts = await sync(tx, cashAccounts, await rowsOf("accounts"), (r) => {
     const name = pickText(r.data, FIELDS.name);
     if (!name) return null;

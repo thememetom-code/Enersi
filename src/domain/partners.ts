@@ -111,7 +111,7 @@ export async function countOpenDuplicates(db: Db): Promise<number> {
 
 /**
  * A person's decision on a pair. "merged" keeps `keepId` and archives the other, pointing it at the one kept.
- * Later phases follow merged_into_id when they read old records.
+ * Later stages follow merged_into_id when they read old records.
  */
 export async function decideDuplicate(db: Db, actorId: string, id: string, decision: { status: "not_duplicate" } | { status: "merged"; keepId: string }) {
   await withActor(db, { userId: actorId }, async (tx) => {

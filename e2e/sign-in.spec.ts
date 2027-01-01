@@ -18,7 +18,7 @@ test("a cashier signs in, sees only Metal Flow and their pages, and signs out", 
   await expect(page.getByRole("heading", { level: 1, name: "Бош саҳифа" })).toBeVisible();
   await expect(page.getByText("Metal Flow", { exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Асосий меню" });
-  await expect(nav.getByRole("link")).toHaveText(["Бош саҳифа", "Ҳамкорлар"]);
+  await expect(nav.getByRole("link")).toHaveText(["Бош саҳифа", "Ҳамкорлар", "Йўналишлар ва турлар"]);
   expect((await page.goto("/users"))!.status()).toBe(404);
   await page.goto("/");
   await page.getByRole("button", { name: "Чиқиш" }).click();

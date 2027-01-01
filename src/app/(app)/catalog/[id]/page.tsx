@@ -72,6 +72,7 @@ export default async function ItemPage({ params, searchParams }: { params: Promi
             <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
               <Field label={t("common.name")}><Input name="name" defaultValue={it.item.name} required /></Field>
               <Field label={t("catalog.sku")}><Input name="sku" defaultValue={it.item.sku ?? ""} /></Field>
+              <Field label={t("catalog.ikpu")} hint={t("catalog.ikpu_hint")}><Input name="ikpu" defaultValue={it.item.ikpu ?? ""} inputMode="numeric" className="num" /></Field>
               <Field label={t("catalog.category")}>
                 <Select name="categoryId" defaultValue={it.item.categoryId ?? ""}><option value="">{t("catalog.no_category")}</option>{cats.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
               </Field>

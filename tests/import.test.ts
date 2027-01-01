@@ -167,4 +167,33 @@ describe("copy taken from the old app's database (one table per type, snake_case
     expect(wh["db-w3"]).toBeUndefined();
     expect(f.of("unknown_company").map((x) => x.subject)).toContain("warehouse: Somewhere");
   });
+
+  it("brings project kind, manager and IKPU codes, and never wipes a kind set in the new app", async () => {
+    const dataDir = await mkdtemp(path.join(tmpdir(), "enersi-import-"));
+    const file = {
+      projects: [
+        { id: "k-p1", name: "Kind Prod", organization_id: "enersi", kind: "production", includes_installation: "true", manager: "Ali", status: "active" },
+        { id: "k-p2", name: "Kind Inst", organization_id: "enersi", kind: "installation", manager: null, status: "active" },
+        { id: "k-p3", name: "Kind Odd", organization_id: "enersi", kind: "quick", status: "active" },
+      ],
+      catalog_items: [
+        { id: "k-i1", name: "Kabel IKPU", unit: "м", standard_code: "12345678901234567" },
+        { id: "k-i2", name: "Kabel Bad IKPU", unit: "м", standard_code: "123" },
+      ],
+    };
+    const src = path.join(dataDir, "incoming.json");
+    await writeFile(src, JSON.stringify(file));
+    const r = await runNightlyImport(db, { sourceFile: src, dataDir, alert: false });
+    expect(r.status).not.toBe("failed");
+    const f = await findings(r.runId);
+    const byId = Object.fromEntries((await db.select().from(projects).where(isNotNull(projects.legacyId))).map((p) => [p.legacyId, p]));
+    expect(byId["k-p1"]).toMatchObject({ kind: "both", managerName: "Ali" });
+    expect(byId["k-p2"]).toMatchObject({ kind: "installation", managerName: null });
+    expect(byId["k-p3"]!.kind).toBeNull();
+    expect(f.of("unknown_project_kind").map((x) => x.subject)).toContain("quick");
+    const it = Object.fromEntries((await db.select().from(items).where(isNotNull(items.legacyId))).map((i) => [i.legacyId, i.ikpu]));
+    expect(it["k-i1"]).toBe("12345678901234567");
+    expect(it["k-i2"]).toBeNull();
+    expect(f.of("bad_ikpu").map((x) => x.subject)).toContain("Kabel Bad IKPU");
+  });
 });

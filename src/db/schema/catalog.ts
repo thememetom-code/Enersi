@@ -77,15 +77,17 @@ export const items = core.table(
     name: text("name").notNull(),
     sku: text("sku"),
     baseUnit: text("base_unit").notNull().references(() => units.code),
+    /** Product classification code (ИКПУ), 17 digits, needed on e-invoices. */
+    ikpu: text("ikpu"),
     ...stamps,
   },
-  (t) => [index("items_name_ix").on(t.name)],
+  (t) => [index("items_name_ix").on(t.name), check("items_ikpu_ck", sql`${t.ikpu} is null or ${t.ikpu} ~ '^[0-9]{17}$'`)],
 );
 
 /**
  * Fixed conversions: one `unit` equals `factor` base units.
  * The base unit itself is always present with factor 1 (added by trigger).
- * Later phases reference (item_id, unit) so nobody can buy or count in an unconverted unit.
+ * Later stages reference (item_id, unit) so nobody can buy or count in an unconverted unit.
  */
 export const itemUnits = core.table(
   "item_units",
@@ -147,19 +149,74 @@ export const districts = core.table(
   (t) => [uniqueIndex("districts_region_name_ux").on(t.regionId, t.name)],
 );
 
-/** Projects as names with their company. Money comes in later phases. */
-export const projects = core.table("projects", {
-  id: id(),
-  legacyId: text("legacy_id").unique(),
-  companyId: uuid("company_id").notNull().references(() => companies.id),
-  name: text("name").notNull(),
-  regionId: uuid("region_id").references(() => regions.id),
-  districtId: uuid("district_id").references(() => districts.id),
-  legacyStatus: text("legacy_status"),
-  ...stamps,
-});
+/**
+ * Projects: an installation site, a production job, or both. Every active project needs a head,
+ * who approves its requests. Money comes in later stages.
+ */
+export const PROJECT_KINDS = ["installation", "production", "both"] as const;
+export const projects = core.table(
+  "projects",
+  {
+    id: id(),
+    legacyId: text("legacy_id").unique(),
+    companyId: uuid("company_id").notNull().references(() => companies.id),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: PROJECT_KINDS }),
+    headUserId: uuid("head_user_id").references(() => users.id),
+    /** Responsible manager as the old app names them; a person's name, not a login. */
+    managerName: text("manager_name"),
+    regionId: uuid("region_id").references(() => regions.id),
+    districtId: uuid("district_id").references(() => districts.id),
+    siteAddress: text("site_address"),
+    legacyStatus: text("legacy_status"),
+    ...stamps,
+  },
+  (t) => [check("projects_kind_ck", sql`${t.kind} is null or ${t.kind} in ('installation','production','both')`)],
+);
 
-/** Cash and bank accounts as names. Their ledgers come in phase 2. */
+/** Internal cost centres: the third kind of cost destination, beside projects and work orders. */
+export const COST_CENTRE_KINDS = ["workshop", "office", "transport", "management", "other"] as const;
+export const costCentres = core.table(
+  "cost_centres",
+  {
+    id: id(),
+    companyId: uuid("company_id").notNull().references(() => companies.id),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: COST_CENTRE_KINDS }).notNull(),
+    ...stamps,
+  },
+  (t) => [
+    uniqueIndex("cost_centres_company_code_ux").on(t.companyId, t.code),
+    check("cost_centres_kind_ck", sql`${t.kind} in ('workshop','office','transport','management','other')`),
+  ],
+);
+
+/**
+ * Types for expense and other-income cash entries, kept by the owner or accountant.
+ * Each says where the cost may go. Old types are archived, never deleted.
+ */
+export const COST_PLACES = ["project", "workshop", "overhead"] as const;
+export const cashEntryTypes = core.table(
+  "cash_entry_types",
+  {
+    id: id(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    direction: text("direction", { enum: ["expense", "income"] }).notNull(),
+    /** Where the cost may go: any of project, workshop, overhead. */
+    places: text("places").array().notNull(),
+    /** "Other" needs a comment on every entry. */
+    needsComment: boolean("needs_comment").notNull().default(false),
+    ...stamps,
+  },
+  (t) => [
+    check("cash_entry_types_direction_ck", sql`${t.direction} in ('expense','income')`),
+    check("cash_entry_types_places_ck", sql`cardinality(${t.places}) > 0 and ${t.places} <@ array['project','workshop','overhead']`),
+  ],
+);
+
+/** Cash and bank accounts as names. Their ledgers come in stage 3 (cash). */
 export const cashAccounts = core.table(
   "cash_accounts",
   {
@@ -176,4 +233,19 @@ export const cashAccounts = core.table(
     check("cash_accounts_ownership_ck", sql`${t.ownership} in ('company','shared','founder')`),
     check("cash_accounts_company_ck", sql`${t.ownership} <> 'company' or ${t.companyId} is not null`),
   ],
+);
+
+/**
+ * Companies that share a kassa (chosen in the kassa's settings). Every entry will pick one of them,
+ * and the kassa will show each company's share of its balance.
+ */
+export const cashAccountCompanies = core.table(
+  "cash_account_companies",
+  {
+    id: id(),
+    cashAccountId: uuid("cash_account_id").notNull().references(() => cashAccounts.id),
+    companyId: uuid("company_id").notNull().references(() => companies.id),
+    ...stamps,
+  },
+  (t) => [uniqueIndex("cash_account_companies_ux").on(t.cashAccountId, t.companyId)],
 );

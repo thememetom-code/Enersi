@@ -50,6 +50,20 @@
       "when": 1798612320782,
       "tag": "0006_company_short_name",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798785588776,
+      "tag": "0007_stage1_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798785610913,
+      "tag": "0008_stage1_seed",
+      "breakpoints": true
     }
   ]
 }

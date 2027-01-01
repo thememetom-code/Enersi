@@ -1,8 +1,11 @@
 # ENERSI
 
 The new ENERSI at **https://new.en-ersi.uz**, built beside the old app (app.en-ersi.uz) and taking over one area at a time.
-This is **phase 0: Foundation** — database, logins and roles, companies and investors, partners, catalog,
-change history and the nightly copy of the old app's data. Nobody enters money or stock here yet.
+It follows the rebuild plan in [docs/plan.md](docs/plan.md), stages 0 to 8. Built so far: **stage 1 (rules and lists)**
+and **stage 2 (database and nightly copy)** — logins and roles, companies and investors, partners, catalog with IKPU codes,
+projects with their heads, cost centres, cash entry types, shared kassas, change history and the nightly copy of the old
+app's data. Nobody enters money or stock here yet; that starts with stage 3 (cash). What is still open is in
+[docs/plan-gaps.md](docs/plan-gaps.md).
 
 Stack: TypeScript, Next.js 16, PostgreSQL 16 with Drizzle, Tailwind. Screens in Uzbek Cyrillic, with Latin per person.
 
