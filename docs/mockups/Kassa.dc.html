@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<title>ENERSI: асосий касса</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F6F9}
+a{color:#1F4ED8;text-decoration:none}a:hover{color:#1639A8}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.nav a{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;color:#C7D0DD;font-size:14px;font-weight:500}
+.nav a:hover{background:#13284A;color:#fff}
+.nav a.on{background:#1F4ED8;color:#fff}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{text-align:left;font-weight:600;color:#5D6B82;font-size:12px;padding:10px 16px;border-bottom:1px solid #E4E7EC;background:#F9FAFB;white-space:nowrap}
+.t td{padding:12px 16px;border-bottom:1px solid #EEF0F3;color:#101828;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+.t tfoot td,.t tfoot th{border-top:1px solid #E4E7EC;background:#F9FAFB;font-weight:700;padding:12px 16px}
+.b{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #101828; background: #F4F6F9; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<aside style="flex: 1 1 240px; max-width: 100%; background: #0B1B33; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 0 6px">
+<div style="width: 38px; height: 38px; border-radius: 10px; background: #F5B700; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#0B1B33" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></div>
+<div><div style="color: #FFFFFF; font-weight: 700; font-size: 17px; letter-spacing: 0.06em">ENERSI</div><div style="color: #8FA0B8; font-size: 12px">Бошқарув тизими</div></div>
+</div>
+<button type="button" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 52px; padding: 8px 12px; background: #13284A; border: 1px solid #22385C; border-radius: 10px; color: #FFFFFF; font: inherit; text-align: left; cursor: pointer">
+<span><span style="display: block; font-size: 11px; color: #8FA0B8">Компания</span><span style="display: block; font-size: 14px; font-weight: 600">Барча компаниялар</span></span>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8FA0B8" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+</button>
+<nav class="nav" aria-label="Асосий меню" style="display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{nav}}" as="item" hint-placeholder-count="8">
+<a href="{{item.href}}" class="{{item.cls}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"/></svg><span style="flex: 1">{{item.t}}</span><sc-if value="{{item.hasN}}" hint-placeholder-val="{{false}}"><span style="background: #F5B700; color: #0B1B33; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px">{{item.n}}</span></sc-if></a>
+</sc-for>
+<div style="color: #8FA0B8; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; padding: 18px 12px 6px">НАЗОРАТ</div>
+<sc-for list="{{nav2}}" as="item" hint-placeholder-count="3">
+<a href="#" class="{{item.cls}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{item.d}}"/></svg><span>{{item.t}}</span></a>
+</sc-for>
+</nav>
+<div style="margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid #1E3354">
+<div style="width: 36px; height: 36px; border-radius: 50%; background: #2A4470; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">ЖР</div>
+<div><div style="color: #FFFFFF; font-size: 14px; font-weight: 600">Жасур Раҳимов</div><div style="color: #8FA0B8; font-size: 12px">Эгаси</div></div>
+</div>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div>
+<div style="font-size: 13px; color: #5D6B82"><a href="Main.dc.html" style="color: #5D6B82">Касса ва банк</a> / Асосий касса</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px"><h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em">Асосий касса</h1><span class="b" style="background: #F2F4F7; color: #475467">Нақд · Enersi, Metal Flow</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #D0D5DD; border-radius: 10px; background: #FFFFFF; color: #101828; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7h13l-3-3M17 17H4l3 3"/></svg>Ўтказма</button>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #ABEFC6; border-radius: 10px; background: #ECFDF3; color: #067647; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Кирим</button>
+<button type="button" style="height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: #1F4ED8; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14"/></svg>Чиқим</button>
+</div>
+</div>
+
+<nav aria-label="Кунлар" style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px">
+<a href="#" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #101828; box-sizing: border-box"><div style="font-size: 12px; color: #5D6B82">Шанба</div><div style="font-size: 16px; font-weight: 700">12 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #067647; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #12B76A"></span>Ёпилган</div></a>
+<a href="#" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #101828; box-sizing: border-box"><div style="font-size: 12px; color: #5D6B82">Якшанба</div><div style="font-size: 16px; font-weight: 700">13 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #5D6B82; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #98A2B3"></span>Ёзув йўқ</div></a>
+<a href="#" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #101828; box-sizing: border-box"><div style="font-size: 12px; color: #5D6B82">Душанба</div><div style="font-size: 16px; font-weight: 700">14 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #067647; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #12B76A"></span>Ёпилган</div></a>
+<a href="#" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #101828; box-sizing: border-box"><div style="font-size: 12px; color: #5D6B82">Сешанба</div><div style="font-size: 16px; font-weight: 700">15 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #067647; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #12B76A"></span>Ёпилган</div></a>
+<a href="#" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E4E7EC; color: #101828; box-sizing: border-box"><div style="font-size: 12px; color: #5D6B82">Чоршанба</div><div style="font-size: 16px; font-weight: 700">16 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #067647; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #12B76A"></span>Ёпилган</div></a>
+<a href="#" aria-current="date" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #0B1B33; border: 1px solid #0B1B33; color: #FFFFFF; box-sizing: border-box"><div style="font-size: 12px; color: #B6C2D4">Пайшанба</div><div style="font-size: 16px; font-weight: 700">17 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #FDA29B; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #F97066"></span>Ёпилмаган</div></a>
+<a href="#" style="flex: none; width: 88px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px dashed #98A2B3; color: #101828; box-sizing: border-box"><div style="font-size: 12px; color: #5D6B82">Жума</div><div style="font-size: 16px; font-weight: 700">18 дек</div><div style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: #1F4ED8; margin-top: 2px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #1F4ED8"></span>Бугун</div></a>
+</nav>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; overflow: hidden">
+<div style="padding: 16px 20px; border-right: 1px solid #EEF0F3"><div style="font-size: 13px; color: #475467">Кун бошидаги қолдиқ</div><div class="num" style="font-size: 22px; font-weight: 700; margin-top: 6px">43 370 000</div><div style="font-size: 12px; color: #5D6B82; margin-top: 2px">16 декабр ёпилишидан</div></div>
+<div style="padding: 16px 20px; border-right: 1px solid #EEF0F3"><div style="font-size: 13px; color: #475467">Кирим</div><div class="num" style="font-size: 22px; font-weight: 700; margin-top: 6px; color: #067647">+12 400 000</div><div style="font-size: 12px; color: #5D6B82; margin-top: 2px">3 та ҳужжат</div></div>
+<div style="padding: 16px 20px; border-right: 1px solid #EEF0F3"><div style="font-size: 13px; color: #475467">Чиқим</div><div class="num" style="font-size: 22px; font-weight: 700; margin-top: 6px; color: #B42318">−8 950 000</div><div style="font-size: 12px; color: #5D6B82; margin-top: 2px">5 та ҳужжат</div></div>
+<div style="padding: 16px 20px; background: #F9FAFB"><div style="font-size: 13px; color: #475467">Кутилган қолдиқ</div><div class="num" style="font-size: 22px; font-weight: 700; margin-top: 6px">46 820 000</div><div style="font-size: 12px; color: #5D6B82; margin-top: 2px">сўм, кун охирида</div></div>
+</div>
+
+<section aria-labelledby="share-h" style="background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px">
+<div style="flex: 1 1 240px; min-width: 0"><h2 id="share-h" style="margin: 0; font-size: 16px; font-weight: 600">Компаниялар улуши</h2><p style="margin: 4px 0 0; font-size: 13px; color: #475467">Бу кассадан Enersi ва Metal Flow фойдаланади. <a href="#" style="color: #1F4ED8; font-weight: 600">Созламалар</a></p></div>
+<div style="flex: 1 1 150px; min-width: 0"><div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #475467"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</div><div class="num" style="font-size: 20px; font-weight: 700; margin-top: 4px">48 220 000</div></div>
+<div style="flex: 1 1 150px; min-width: 0"><div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #475467"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F79009"></span>Metal Flow</div><div class="num" style="font-size: 20px; font-weight: 700; margin-top: 4px; color: #B42318">−1 400 000</div></div>
+<div role="note" style="flex: 2 1 340px; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; background: #FEF3F2; border-radius: 10px; color: #B42318; font-size: 13px; line-height: 1.45"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><div><b style="font-weight: 600">Metal Flow Enersi пулидан 1 400 000 сўм ишлатди.</b> Бу компаниялар ўртасидаги ички қарз бўлиб ёзилди ва ой охирида ҳисоб-китоб қилинади.</div></div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+<section style="flex: 999 1 600px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 20px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">17 декабрдаги ёзувлар</h2>
+<div role="group" aria-label="Тур бўйича" style="display: flex; gap: 6px">
+<button type="button" aria-pressed="true" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #0B1B33; background: #0B1B33; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Ҳаммаси 8</button>
+<button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #D0D5DD; background: #FFFFFF; color: #344054; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer">Кирим 3</button>
+<button type="button" style="height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid #D0D5DD; background: #FFFFFF; color: #344054; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer">Чиқим 5</button>
+</div>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="min-width: 880px">
+<thead><tr><th scope="col" style="width: 7%">Вақт</th><th scope="col" style="width: 10%">Ҳужжат</th><th scope="col" style="width: 28%">Мазмуни</th><th scope="col" style="width: 13%">Компания</th><th scope="col" style="width: 14%">Лойиҳа</th><th scope="col" style="width: 14%; text-align: right">Кирим</th><th scope="col" style="width: 14%; text-align: right">Чиқим</th></tr></thead>
+<tbody>
+<tr><td class="num" style="color: #475467">09:05</td><td><span class="b" style="background: #ECFDF3; color: #067647">КР-1182</span></td><td><div style="font-weight: 600">«Нур Электр» МЧЖ, аванс</div><div style="font-size: 12px; color: #5D6B82">Киритди: Д. Каримова</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #475467">Наманган, ёритиш</td><td class="num" style="text-align: right; font-weight: 600; color: #067647">7 000 000</td><td><br></td></tr>
+<tr><td class="num" style="color: #475467">09:30</td><td><span class="b" style="background: #F2F4F7; color: #475467">ЧК-2207</span></td><td><div style="font-weight: 600">Ёқилғи, 2 та объект машинаси</div><div style="font-size: 12px; color: #5D6B82">Киритди: Д. Каримова · чек илова қилинган</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #475467">Самарқанд, ПС 35/10</td><td><br></td><td class="num" style="text-align: right; font-weight: 600">1 250 000</td></tr>
+<tr><td class="num" style="color: #475467">10:15</td><td><span class="b" style="background: #F2F4F7; color: #475467">ЧК-2208</span></td><td><div style="font-weight: 600">Иш ҳақи бўнаги, 3-бригада, 6 киши</div><div style="font-size: 12px; color: #5D6B82">Тўлов навбатидан · тасдиқлади Ж. Раҳимов</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #5D6B82">—</td><td><br></td><td class="num" style="text-align: right; font-weight: 600">4 800 000</td></tr>
+<tr><td class="num" style="color: #475467">11:40</td><td><span class="b" style="background: #EFF4FF; color: #1F4ED8">ЎТ-0093</span></td><td><div style="font-weight: 600">Банкдан нақд олинди</div><div style="font-size: 12px; color: #5D6B82">Ўтказма: Асосий банк ҳисоби → Асосий касса</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #5D6B82">—</td><td class="num" style="text-align: right; font-weight: 600; color: #067647">4 000 000</td><td><br></td></tr>
+<tr><td class="num" style="color: #475467">13:00</td><td><span class="b" style="background: #F2F4F7; color: #475467">ЧК-2209</span></td><td><div style="font-weight: 600">Майда харид: болт, изоляция лентаси</div><div style="font-size: 12px; color: #5D6B82">Киритди: Д. Каримова</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F79009"></span>Metal Flow</span></td><td style="color: #475467">Цех</td><td><br></td><td class="num" style="text-align: right; font-weight: 600">650 000</td></tr>
+<tr><td class="num" style="color: #475467">15:20</td><td><span class="b" style="background: #ECFDF3; color: #067647">КР-1184</span></td><td><div style="font-weight: 600">Оддий сотув: кабел, 120 метр</div><div style="font-size: 12px; color: #5D6B82">Мижоз: жисмоний шахс · лойиҳасиз</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #5D6B82">—</td><td class="num" style="text-align: right; font-weight: 600; color: #067647">1 400 000</td><td><br></td></tr>
+<tr><td class="num" style="color: #475467">16:45</td><td><span class="b" style="background: #F2F4F7; color: #475467">ЧК-2210</span></td><td><div style="font-weight: 600">Юк ташиш хизмати</div><div style="font-size: 12px; color: #5D6B82">Киритди: Д. Каримова</div></td><td><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #475467">Қашқадарё, ёритгичлар</td><td><br></td><td class="num" style="text-align: right; font-weight: 600">1 500 000</td></tr>
+<tr style="background: #FFFAEB"><td class="num" style="color: #475467; background: #FFFAEB">17:30</td><td style="background: #FFFAEB"><span class="b" style="background: #F2F4F7; color: #475467">ЧК-2211</span></td><td style="background: #FFFAEB"><div style="font-weight: 600">Объектдаги ишчилар учун тушлик</div><div style="font-size: 12px; color: #B54708; font-weight: 500">Кечикиб киритилди: 18 дек, 08:40 · Д. Каримова</div></td><td style="background: #FFFAEB"><span style="display: inline-flex; align-items: center; gap: 6px; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #1F4ED8"></span>Enersi</span></td><td style="color: #475467; background: #FFFAEB">Самарқанд, ПС 35/10</td><td style="background: #FFFAEB"><br></td><td class="num" style="text-align: right; font-weight: 600; background: #FFFAEB">750 000</td></tr>
+</tbody>
+<tfoot><tr><th scope="row" style="text-align: left">Жами</th><td style="color: #5D6B82; font-weight: 500">8 та</td><td><br></td><td><br></td><td><br></td><td class="num" style="text-align: right; color: #067647">12 400 000</td><td class="num" style="text-align: right">8 950 000</td></tr></tfoot>
+</table>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid #EEF0F3; font-size: 12px; color: #5D6B82"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9"/></svg>Ҳар бир ёзувни ким, қачон киритгани ва ўзгартиргани тарихда сақланади. Хато ёзув ўчирилмайди, тескари ёзув билан тузатилади.</div>
+</section>
+
+<section aria-labelledby="close-h" style="flex: 1 1 340px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E7EC; border-radius: 14px; padding: 18px 20px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div><h2 id="close-h" style="margin: 0; font-size: 16px; font-weight: 600">Кунни ёпиш: 17 декабр</h2><p style="margin: 4px 0 0; font-size: 13px; color: #475467">Кассадаги пулни купюралар бўйича санаб, сонини ёзинг.</p></div>
+<table class="t" style="font-size: 13px">
+<thead><tr><th scope="col" style="width: 38%; padding: 8px 10px">Купюра</th><th scope="col" style="width: 26%; padding: 8px 10px">Сони</th><th scope="col" style="width: 36%; padding: 8px 10px; text-align: right">Сумма</th></tr></thead>
+<tbody>
+<tr><th scope="row" class="num" style="padding: 6px 10px; font-weight: 600">200 000</th><td style="padding: 6px 10px"><input aria-label="200 000 сўмлик купюралар сони" value="180" class="num" style="width: 56px; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 13px; color: #101828"></td><td class="num" style="padding: 6px 10px; text-align: right">36 000 000</td></tr>
+<tr><th scope="row" class="num" style="padding: 6px 10px; font-weight: 600">100 000</th><td style="padding: 6px 10px"><input aria-label="100 000 сўмлик купюралар сони" value="85" class="num" style="width: 56px; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 13px; color: #101828"></td><td class="num" style="padding: 6px 10px; text-align: right">8 500 000</td></tr>
+<tr><th scope="row" class="num" style="padding: 6px 10px; font-weight: 600">50 000</th><td style="padding: 6px 10px"><input aria-label="50 000 сўмлик купюралар сони" value="38" class="num" style="width: 56px; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 13px; color: #101828"></td><td class="num" style="padding: 6px 10px; text-align: right">1 900 000</td></tr>
+<tr><th scope="row" class="num" style="padding: 6px 10px; font-weight: 600">20 000</th><td style="padding: 6px 10px"><input aria-label="20 000 сўмлик купюралар сони" value="12" class="num" style="width: 56px; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 13px; color: #101828"></td><td class="num" style="padding: 6px 10px; text-align: right">240 000</td></tr>
+<tr><th scope="row" class="num" style="padding: 6px 10px; font-weight: 600">10 000 ва майда</th><td style="padding: 6px 10px"><input aria-label="10 000 сўм ва майда пуллар сони" value="3" class="num" style="width: 56px; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid #D0D5DD; border-radius: 8px; font: inherit; font-size: 13px; color: #101828"></td><td class="num" style="padding: 6px 10px; text-align: right">30 000</td></tr>
+</tbody>
+</table>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: #F9FAFB; border-radius: 12px; font-size: 14px">
+<div style="display: flex; justify-content: space-between"><span style="color: #475467">Кутилган қолдиқ</span><span class="num" style="font-weight: 600">46 820 000</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #475467">Санаб чиқилди</span><span class="num" style="font-weight: 600">46 670 000</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid #E4E7EC"><span style="font-weight: 600">Фарқ</span><span class="num" style="font-size: 20px; font-weight: 700; color: #B42318">−150 000 сўм</span></div>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #344054">Фарқ сабаби <span style="font-weight: 400; color: #B42318; font-size: 12px">Фарқ бор экан, сабабини ёзиш шарт</span>
+<textarea rows="3" placeholder="Масалан: 16 декабрдаги ёқилғи чеки киритилмаган" style="font: inherit; font-size: 14px; font-weight: 400; padding: 10px 12px; border: 1px solid #FDA29B; border-radius: 10px; resize: vertical; color: #101828; box-shadow: 0 0 0 3px #FEE4E2"></textarea></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #344054">Текширувчи
+<select style="height: 40px; font: inherit; font-size: 14px; font-weight: 400; padding: 0 10px; border: 1px solid #D0D5DD; border-radius: 10px; background: #FFFFFF; color: #101828"><option>З. Юсупова, бош ҳисобчи</option></select></label>
+<div style="display: flex; gap: 10px">
+<button type="button" style="flex: 1; height: 44px; border: 1px solid #D0D5DD; border-radius: 10px; background: #FFFFFF; color: #101828; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Сақлаш</button>
+<button type="button" style="flex: 2; height: 44px; border: 0; border-radius: 10px; background: #1F4ED8; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Кунни ёпиш</button>
+</div>
+<p style="margin: 0; font-size: 12px; color: #5D6B82">Ёпилган кунни фақат сабаб ёзиб қайта очиш мумкин, бу ҳам тарихда қолади.</p>
+</section>
+
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1340}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const I = {
+      home: 'M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+      cash: 'M3 7h18v12H3zM3 7l3-3h12l3 3M16 13h2',
+      queue: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+      cart: 'M3 4h2l2 12h11l2-8H6M9 20h.01M17 20h.01',
+      box: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
+      pin: 'M12 21s-7-6-7-12a7 7 0 0 1 14 0c0 6-7 12-7 12zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+      plant: 'M3 21V10l6 4V10l6 4V6l6 4v11z',
+      people: 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+      chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9',
+      gear: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4'
+    };
+    const active = 'Касса ва банк';
+    const mk = (t, d, href, n) => ({ t, d, href: href || '#', n: n || '', hasN: !!n, cls: t === active ? 'on' : '' });
+    return {
+      nav: [
+        mk('Бош саҳифа', I.home, 'Main.dc.html'),
+        mk('Касса ва банк', I.cash, 'Kassa.dc.html', '1'),
+        mk('Тўлов навбати', I.queue, '#', '4'),
+        mk('Харидлар', I.cart),
+        mk('Омбор', I.box),
+        mk('Лойиҳалар', I.pin),
+        mk('Ишлаб чиқариш', I.plant),
+        mk('Ходимлар ва иш ҳақи', I.people)
+      ],
+      nav2: [mk('Ҳисоботлар', I.chart), mk('Ўзгаришлар тарихи', I.clock), mk('Созламалар', I.gear)]
+    };
+  }
+}
+</script>
+</body>
+</html>
