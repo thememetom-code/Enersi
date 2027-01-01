@@ -23,7 +23,7 @@ CREATE TABLE "core"."import_batches" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"archived_at" timestamp with time zone,
-	CONSTRAINT "import_batches_kind_ck" CHECK ("core"."import_batches"."kind" in ('partners','items')),
+	CONSTRAINT "import_batches_kind_ck" CHECK ("core"."import_batches"."kind" in ('partners','items','projects')),
 	CONSTRAINT "import_batches_status_ck" CHECK ("core"."import_batches"."status" in ('preview','applied','discarded'))
 );
 --> statement-breakpoint

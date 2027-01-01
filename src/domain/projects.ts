@@ -1,36 +1,67 @@
-import { and, asc, count, eq, ilike, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type Db, withActor } from "@/db/client";
 import { PROJECT_KINDS, companies, projects, regions, users } from "@/db/schema";
+import { type ListSpec, type ListState, isUuid, likeText, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 
 export const PAGE_SIZE = 50;
+const MAX_EXPORT = 50_000;
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
 
 /** Old statuses that mean the project is finished or cancelled; every other project counts as active. */
 const CLOSED = /closed|complete|done|finished|cancel|archiv|yopil|ёпил|якун|бекор/i;
 export const isActiveProject = (p: { archivedAt: Date | null; legacyStatus: string | null }) => !p.archivedAt && !CLOSED.test(p.legacyStatus ?? "");
 
-export async function listProjects(db: Db, companyIds: string[], opts: { q?: string; archived?: boolean; noHead?: boolean; page?: number } = {}) {
-  const page = Math.max(1, opts.page ?? 1);
-  if (companyIds.length === 0) return { rows: [], total: 0, page, pageSize: PAGE_SIZE };
+export const PROJECT_LIST: ListSpec<"status" | "company" | "kind" | "head" | "region"> = {
+  sorts: ["name", "company", "status", "createdAt"],
+  defaultSort: "name",
+  filters: {
+    status: oneOf("active", "closed", "archived", "all"), company: isUuid, kind: oneOf(...PROJECT_KINDS, "none"),
+    head: (v) => v === "none" || v === "any" || isUuid(v), region: (v) => v === "none" || isUuid(v),
+  },
+};
+
+const CLOSED_SQL = sql`coalesce(${projects.legacyStatus}, '') ~* ${CLOSED.source}`;
+
+/** The projects in the companies this person sees, as filtered on screen; `all` gives every row (for export). */
+export async function listProjects(db: Db, companyIds: string[], s: ListState<"status" | "company" | "kind" | "head" | "region">, opts: { all?: boolean } = {}) {
+  if (companyIds.length === 0) return { rows: [], total: 0, page: s.page, pageSize: PAGE_SIZE };
   const head = alias(users, "head");
+  const f = s.f;
   const where = and(
     inArray(projects.companyId, companyIds),
-    opts.archived ? isNotNull(projects.archivedAt) : isNull(projects.archivedAt),
-    opts.noHead ? isNull(projects.headUserId) : undefined,
-    opts.q?.trim() ? ilike(projects.name, `%${opts.q.trim()}%`) : undefined,
+    f.status === "archived" ? isNotNull(projects.archivedAt)
+      : f.status === "all" ? undefined
+      : f.status === "closed" ? and(isNull(projects.archivedAt), CLOSED_SQL)
+      : f.status === "active" ? and(isNull(projects.archivedAt), not(CLOSED_SQL))
+      : isNull(projects.archivedAt),
+    f.company ? eq(projects.companyId, f.company) : undefined,
+    f.kind === "none" ? isNull(projects.kind) : f.kind ? eq(projects.kind, f.kind as ProjectKind) : undefined,
+    f.head === "none" ? isNull(projects.headUserId) : f.head === "any" ? isNotNull(projects.headUserId) : f.head ? eq(projects.headUserId, f.head) : undefined,
+    f.region === "none" ? isNull(projects.regionId) : f.region ? eq(projects.regionId, f.region) : undefined,
+    s.q ? or(ilike(projects.name, likeText(s.q)), ilike(projects.managerName, likeText(s.q)), ilike(projects.siteAddress, likeText(s.q))) : undefined,
   );
+  const col = s.sort === "company" ? sql`coalesce(${companies.shortName}, ${companies.name})` : s.sort === "status" ? projects.legacyStatus : s.sort === "createdAt" ? projects.createdAt : projects.name;
+  const order = [s.dir === "desc" ? sql`${col} desc nulls last` : sql`${col} asc nulls last`, asc(projects.name), asc(projects.id)];
+  const q = db.select({ p: projects, companyName: companies.shortName, companyFull: companies.name, headName: head.fullName, regionName: regions.name })
+    .from(projects)
+    .innerJoin(companies, eq(companies.id, projects.companyId))
+    .leftJoin(head, eq(head.id, projects.headUserId))
+    .leftJoin(regions, eq(regions.id, projects.regionId))
+    .where(where).orderBy(...order);
   const [rows, [total]] = await Promise.all([
-    db.select({ p: projects, companyName: companies.shortName, companyFull: companies.name, headName: head.fullName, regionName: regions.name })
-      .from(projects)
-      .innerJoin(companies, eq(companies.id, projects.companyId))
-      .leftJoin(head, eq(head.id, projects.headUserId))
-      .leftJoin(regions, eq(regions.id, projects.regionId))
-      .where(where).orderBy(asc(projects.name)).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE),
+    opts.all ? q.limit(MAX_EXPORT) : q.limit(PAGE_SIZE).offset((s.page - 1) * PAGE_SIZE),
     db.select({ n: count() }).from(projects).where(where),
   ]);
-  return { rows: rows.map((r) => ({ ...r.p, companyName: r.companyName ?? r.companyFull, headName: r.headName, regionName: r.regionName, active: isActiveProject(r.p) })), total: total?.n ?? 0, page, pageSize: PAGE_SIZE };
+  return { rows: rows.map((r) => ({ ...r.p, companyName: r.companyName ?? r.companyFull, headName: r.headName, regionName: r.regionName, active: isActiveProject(r.p) })), total: total?.n ?? 0, page: s.page, pageSize: PAGE_SIZE };
+}
+
+/** People who head at least one project, for the filter. */
+export async function listProjectHeads(db: Db, companyIds: string[]) {
+  if (companyIds.length === 0) return [];
+  return db.selectDistinct({ id: users.id, name: users.fullName }).from(projects).innerJoin(users, eq(users.id, projects.headUserId))
+    .where(inArray(projects.companyId, companyIds)).orderBy(asc(users.fullName));
 }
 
 /** Active projects with no head, in the companies this person sees. */

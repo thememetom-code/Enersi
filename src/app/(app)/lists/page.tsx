@@ -1,4 +1,5 @@
 import { Shell } from "@/components/shell";
+import { ExportMenu } from "@/components/list";
 import { Badge, Button, Card, Checkbox, Empty, Field, Flash, Input, PageHeader, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { COST_CENTRE_KINDS, COST_PLACES } from "@/db/schema";
@@ -22,7 +23,8 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
 
   return (
     <Shell c={c} active="/lists">
-      <PageHeader title={t("lists.title")} subtitle={t("lists.subtitle")} />
+      <PageHeader title={t("lists.title")} subtitle={t("lists.subtitle")}
+        actions={<ExportMenu href={() => "/lists/export"} csv={false} labels={{ export: t("list.export"), excel: t("list.excel"), csv: t("list.csv") }} />} />
       <Flash {...flashFrom(t as never, await searchParams)} />
 
       <Card title={t("lists.cost_centres")} flush>

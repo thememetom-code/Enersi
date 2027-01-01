@@ -15,10 +15,7 @@ export function ListToolbar({ base, state, placeholder, filters, exportBase, imp
   labels: { search: string; clear: string; export: string; excel: string; csv: string; import: string };
 }) {
   const active = state.q !== "" || Object.keys(state.f).length > 0;
-  const exportHref = (format: string) => {
-    const h = listHref(exportBase!, state, { format });
-    return h;
-  };
+  const exportHref = (format: string) => listHref(exportBase!, state, { format });
   return (
     <div className="flex flex-wrap gap-2.5 items-center justify-between">
       <form className="flex flex-wrap gap-2.5 items-center" role="search" action={base}>
@@ -33,22 +30,27 @@ export function ListToolbar({ base, state, placeholder, filters, exportBase, imp
         {active && <Link href={listHref(base, { ...state, q: "", f: {} })} className="text-sm font-semibold">{labels.clear}</Link>}
       </form>
       {(exportBase || importHref) && (
-        <div className="flex flex-wrap gap-2 items-center">
-          {exportBase && (
-            <details className="relative">
-              <summary className="list-none cursor-pointer inline-flex items-center gap-2 h-10 px-4 rounded-[10px] border border-field bg-white text-sm font-semibold">
-                <Icon name="download" size={16} />{labels.export}
-              </summary>
-              <div className="absolute right-0 z-10 mt-1 flex flex-col min-w-44 rounded-[10px] border border-line bg-white shadow-lg p-1.5 text-sm">
-                <a href={exportHref("xlsx")} className="px-3 py-2 rounded-md hover:bg-canvas" download>{labels.excel}</a>
-                <a href={exportHref("csv")} className="px-3 py-2 rounded-md hover:bg-canvas" download>{labels.csv}</a>
-              </div>
-            </details>
-          )}
+        <div className="flex flex-wrap gap-2 items-center ml-auto">
+          {exportBase && <ExportMenu href={exportHref} labels={labels} />}
           {importHref && <LinkButton href={importHref}><Icon name="upload" size={16} />{labels.import}</LinkButton>}
         </div>
       )}
     </div>
+  );
+}
+
+/** The "Export" button with its Excel and CSV choices. `href(format)` gives each file's address. */
+export function ExportMenu({ href, labels, csv = true }: { href: (format: string) => string; labels: { export: string; excel: string; csv: string }; csv?: boolean }) {
+  return (
+    <details className="relative">
+      <summary className="list-none cursor-pointer inline-flex items-center gap-2 h-10 px-4 rounded-[10px] border border-field bg-white text-sm font-semibold">
+        <Icon name="download" size={16} />{labels.export}
+      </summary>
+      <div className="absolute right-0 z-10 mt-1 flex flex-col min-w-44 rounded-[10px] border border-line bg-white shadow-lg p-1.5 text-sm">
+        <a href={href("xlsx")} className="px-3 py-2 rounded-md hover:bg-canvas" download>{labels.excel}</a>
+        {csv && <a href={href("csv")} className="px-3 py-2 rounded-md hover:bg-canvas" download>{labels.csv}</a>}
+      </div>
+    </details>
   );
 }
 

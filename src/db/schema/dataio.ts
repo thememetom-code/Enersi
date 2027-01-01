@@ -21,7 +21,7 @@ export const dataExports = core.table(
   ],
 );
 
-export const IMPORT_KINDS = ["partners", "items"] as const;
+export const IMPORT_KINDS = ["partners", "items", "projects"] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
 /**
@@ -42,7 +42,7 @@ export const importBatches = core.table(
     ...stamps,
   },
   (t) => [
-    check("import_batches_kind_ck", sql`${t.kind} in ('partners','items')`),
+    check("import_batches_kind_ck", sql`${t.kind} in ('partners','items','projects')`),
     check("import_batches_status_ck", sql`${t.status} in ('preview','applied','discarded')`),
     index("import_batches_kind_ix").on(t.kind, t.createdAt),
   ],

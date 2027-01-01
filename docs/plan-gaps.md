@@ -44,8 +44,15 @@ The owner's standing request, now a rule in `CLAUDE.md`: every list page gets se
 | --- | --- |
 | Partners | Search by name, tax number, phone and address. Filters for type (customer, supplier, both, none), tax number present or missing, and active, archived or all. Sorting by name or tax number. Export to Excel and CSV. Import matches by tax number, then by name |
 | Catalog | Search by name, code and IKPU. Filters for category (including "no category"), unit, IKPU present or missing, and status. Sorting by name, code or category. Export to Excel and CSV. Import matches by code, then by name. The category must already exist, and the base unit never changes |
+| Projects | Search by name, manager and address. Filters for status (active, finished, archived), company, type, head (including "no head"), and region. Sorting by name, company or status. Export to Excel and CSV. Import only fills in type, head, manager, region and site address on existing projects, in the companies where the person has the right. Projects themselves still come from the old app. Only the person who uploaded a project file sees its preview |
+| Users and roles | Search by name, email and phone. Filters for role, company, 2FA code on or off, and status (active, locked, archived). Sorting by name, login or last sign-in. Export to Excel and CSV, with no passwords or codes. No import, because accounts need their own password and 2FA |
+| Change history | A new filter for the kind of change (created, changed, archived, restored). Export to Excel and CSV of the filtered view, up to 50,000 rows |
+| Nightly copy report | Search, and filters for differences only or matches only and for the kind of check. Export of one night's checks |
+| Companies and investors, destinations and types | Short setup lists edited on the page, so only an Excel export: one file with a sheet for each table |
 
-Still to do: projects, companies, users, history, the cash pages, bills and later pages. Every export is logged in `core.data_exports`; there is no page that shows the log yet.
+Left out on purpose: the partner duplicates and catalog unit problems queues (short work lists), and detail pages.
+
+Still to do: the cash pages on the stage 3 branch (ledger, loans, openings, debts between companies, bank lines) get the same tools before that branch is merged. Every export is logged in `core.data_exports`; there is no page that shows the log yet.
 
 ## Stage 2 (database and copy)
 

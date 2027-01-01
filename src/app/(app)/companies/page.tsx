@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Shell } from "@/components/shell";
+import { ExportMenu } from "@/components/list";
 import { Badge, Button, Card, Empty, Field, Flash, Input, PageHeader, Select, TableWrap, Textarea } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { listCompanies, listInvestors } from "@/domain/companies";
@@ -22,7 +23,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
 
   return (
     <Shell c={c} active="/companies">
-      <PageHeader title={t("companies.title")} subtitle={t("companies.subtitle")} />
+      <PageHeader title={t("companies.title")} subtitle={t("companies.subtitle")}
+        actions={<ExportMenu href={() => "/companies/export"} csv={false} labels={{ export: t("list.export"), excel: t("list.excel"), csv: t("list.csv") }} />} />
       <Flash {...flash} />
       <Card title={t("companies.list")} flush>
         <TableWrap minWidth={760}>

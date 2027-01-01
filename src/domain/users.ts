@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Db, withActor } from "@/db/client";
 import { companies, legacyUsers, permissions, roles, signInEvents, userCompanyRoles, users } from "@/db/schema";
+import { type ListSpec, type ListState, isUuid, likeText, oneOf } from "@/lib/list";
 import { UserError } from "./errors";
 import { normalizeEmail, normalizePhone } from "./identifiers";
 import { MIN_PASSWORD_LENGTH, hashPassword, verifyPassword } from "./auth/password";
@@ -116,6 +117,52 @@ export async function listUsers(db: Db) {
     .innerJoin(roles, eq(roles.id, userCompanyRoles.roleId))
     .where(isNull(userCompanyRoles.archivedAt));
   return list.map((u) => ({ ...u, grants: grants.filter((g) => g.userId === u.id) }));
+}
+
+export const USER_LIST: ListSpec<"role" | "company" | "code" | "status"> = {
+  sorts: ["name", "login", "lastSignIn", "createdAt"],
+  defaultSort: "name",
+  filters: { role: (v) => /^[a-z_]{2,40}$/.test(v), company: isUuid, code: oneOf("on", "off"), status: oneOf("active", "locked", "archived", "all") },
+};
+
+/**
+ * The people list as filtered on screen, with their roles and last sign-in. Never passwords, codes or secrets:
+ * only the columns picked here leave the database.
+ */
+export async function listPeople(db: Db, s: ListState<"role" | "company" | "code" | "status">) {
+  const f = s.f;
+  // Spelled out in full: inside a sub-query a bare "id" would mean the sub-query's own table.
+  const uid = sql.raw(`"core"."users"."id"`);
+  const last = sql<Date | null>`(select max(e.at) from core.sign_in_events e where e.user_id = ${uid} and e.success)`;
+  const grantedBy = (cond: ReturnType<typeof sql>) => sql`exists (select 1 from core.user_company_roles g join core.roles r on r.id = g.role_id where g.user_id = ${uid} and g.archived_at is null and ${cond})`;
+  const where = and(
+    f.status === "archived" ? sql`${users.archivedAt} is not null`
+      : f.status === "all" ? undefined
+      : f.status === "locked" ? sql`${users.archivedAt} is null and ${users.lockedUntil} > now()`
+      : f.status === "active" ? sql`${users.archivedAt} is null and (${users.lockedUntil} is null or ${users.lockedUntil} <= now())`
+      : isNull(users.archivedAt),
+    f.code === "on" ? sql`${users.totpEnabledAt} is not null` : f.code === "off" ? sql`${users.totpEnabledAt} is null` : undefined,
+    f.role ? grantedBy(sql`r.code = ${f.role}`) : undefined,
+    f.company ? grantedBy(sql`g.company_id = ${f.company}`) : undefined,
+    s.q ? sql`(${users.fullName} ilike ${likeText(s.q)} or ${users.email} ilike ${likeText(s.q)} or ${users.phone} ilike ${likeText(s.q)})` : undefined,
+  );
+  const col = s.sort === "login" ? sql`coalesce(${users.email}, ${users.phone})` : s.sort === "lastSignIn" ? last : s.sort === "createdAt" ? users.createdAt : users.fullName;
+  const list = await db.select({
+    id: users.id, fullName: users.fullName, email: users.email, phone: users.phone, totpEnabledAt: users.totpEnabledAt,
+    lockedUntil: users.lockedUntil, archivedAt: users.archivedAt, createdAt: users.createdAt, lastSignIn: last,
+  }).from(users).where(where).orderBy(s.dir === "desc" ? sql`${col} desc nulls last` : sql`${col} asc nulls last`, asc(users.fullName));
+  const ids = list.map((u) => u.id);
+  const grants = ids.length === 0 ? [] : await db
+    .select({ userId: userCompanyRoles.userId, companyId: companies.id, companyName: sql<string>`coalesce(${companies.shortName}, ${companies.name})`, roleId: roles.id, roleCode: roles.code, roleName: roles.name })
+    .from(userCompanyRoles)
+    .innerJoin(companies, eq(companies.id, userCompanyRoles.companyId))
+    .innerJoin(roles, eq(roles.id, userCompanyRoles.roleId))
+    .where(and(isNull(userCompanyRoles.archivedAt), inArray(userCompanyRoles.userId, ids)));
+  return list.map((u) => ({ ...u, lastSignIn: u.lastSignIn ? new Date(u.lastSignIn) : null, grants: grants.filter((g) => g.userId === u.id) }));
+}
+
+export async function listRoles(db: Db) {
+  return db.select({ code: roles.code, name: roles.name }).from(roles).where(isNull(roles.archivedAt)).orderBy(asc(roles.name));
 }
 
 // ---------------------------------------------------------------- permissions (owner edits)

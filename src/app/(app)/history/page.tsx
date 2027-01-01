@@ -1,7 +1,8 @@
 import { Shell } from "@/components/shell";
 import { Badge, Button, Card, Empty, Field, Input, LinkButton, PageHeader, Pagination, Select, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
-import { queryHistory } from "@/domain/history";
+import { HISTORY_ACTIONS, historyFilter, queryHistory } from "@/domain/history";
+import { ExportMenu } from "@/components/list";
 import { formatDateTime } from "@/lib/format";
 import { requirePage } from "@/server/auth";
 
@@ -17,16 +18,18 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const c = await requirePage("history");
   const { t } = c;
   const sp = await searchParams;
-  const origin: "new" | "old" | undefined = sp.origin === "new" || sp.origin === "old" ? sp.origin : undefined;
-  const f = { table: sp.table, recordId: sp.record, actor: sp.actor, from: sp.from, to: sp.to, origin, page: Number(sp.page) || 1 };
+  const f = historyFilter(sp);
+  const origin = f.origin;
   const res = await queryHistory(getDb(), f);
-  const keep = Object.fromEntries(Object.entries({ table: sp.table, record: sp.record, actor: sp.actor, from: sp.from, to: sp.to, origin }).filter(([, v]) => v)) as Record<string, string>;
+  const keep = Object.fromEntries(Object.entries({ table: f.table, record: f.recordId, actor: f.actor, from: f.from, to: f.to, origin, action: f.action }).filter(([, v]) => v)) as Record<string, string>;
   const href = (page: number) => `/history?${new URLSearchParams({ ...keep, page: String(page) })}`;
+  const exportHref = (format: string) => `/history/export?${new URLSearchParams({ ...keep, format })}`;
   const who = (r: (typeof res.rows)[number]) => r.actorName ?? (r.source === "import" ? t("history.source.import") : r.source === "migration" ? t("history.source.migration") : t("history.source.system"));
 
   return (
     <Shell c={c} active="/history">
-      <PageHeader title={t("history.title")} subtitle={t("history.subtitle")} />
+      <PageHeader title={t("history.title")} subtitle={t("history.subtitle")}
+        actions={<ExportMenu href={exportHref} labels={{ export: t("list.export"), excel: t("list.excel"), csv: t("list.csv") }} />} />
       <Card>
         <form className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(170px,1fr))] items-end">
           <Field label={t("history.who")}><Input name="actor" defaultValue={sp.actor ?? ""} /></Field>
@@ -36,6 +39,9 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           <Field label={t("common.to")}><Input name="to" type="date" defaultValue={sp.to ?? ""} /></Field>
           <Field label={t("history.origin")}>
             <Select name="origin" defaultValue={origin ?? ""}><option value="">{t("common.all")}</option><option value="new">{t("history.origin_new")}</option><option value="old">{t("history.origin_old")}</option></Select>
+          </Field>
+          <Field label={t("history.what")}>
+            <Select name="action" defaultValue={f.action ?? ""}><option value="">{t("common.all")}</option>{HISTORY_ACTIONS.map((a) => <option key={a} value={a}>{t(`history.action.${a}` as never)}</option>)}</Select>
           </Field>
           <div className="flex gap-2"><Button variant="primary">{t("history.filter")}</Button><LinkButton href="/history" variant="ghost">{t("history.reset")}</LinkButton></div>
         </form>

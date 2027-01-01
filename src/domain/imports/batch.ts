@@ -18,11 +18,14 @@ export type Values = Record<string, string>;
 export type Change = { field: string; old: string | null; new: string | null };
 export type Planned = { line: number; values: Values; action: "create" | "update" | "unchanged" | "error"; targetId?: string; changes?: Change[]; errors: Msg[] };
 
+/** What the person may touch: for imports whose rows belong to a company, the companies where they have the right. */
+export type ImportCtx = { companyIds?: string[] };
+
 export type ImportSpec = {
   kind: ImportKind;
   fields: Field[];
   /** Plans every row against the data as it is now. */
-  plan(db: DbOrTx, rows: { line: number; values: Values }[]): Promise<Planned[]>;
+  plan(db: DbOrTx, rows: { line: number; values: Values }[], ctx: ImportCtx): Promise<Planned[]>;
   /** Writes one planned row (create or update). */
   apply(tx: Tx, actorId: string, row: Planned): Promise<void>;
 };
@@ -58,21 +61,22 @@ export function readRows(fields: Field[], sheet: unknown[][]) {
   throw new UserError("io.no_headings", { headings: fields.filter((f) => f.required).map((f) => f.heading).join(", ") });
 }
 
-export async function createBatch(db: Db, actorId: string, spec: ImportSpec, file: { name: string; bytes: Buffer }) {
+export async function createBatch(db: Db, actorId: string, spec: ImportSpec, file: { name: string; bytes: Buffer }, ctx: ImportCtx = {}) {
   const rows = readRows(spec.fields, await readSheet(file.bytes, file.name));
   if (rows.length === 0) throw new UserError("io.no_rows");
   if (rows.length > MAX_ROWS) throw new UserError("io.too_many_rows", { max: String(MAX_ROWS) });
-  const planned = await spec.plan(db, rows);
+  const planned = await spec.plan(db, rows, ctx);
   const [b] = await withActor(db, { userId: actorId }, (tx) => tx.insert(importBatches).values({
     kind: spec.kind, fileName: file.name.slice(0, 200), rows: planned, createdBy: actorId,
   }).returning({ id: importBatches.id }));
   return b!.id;
 }
 
-export async function getBatch(db: Db, id: string, kind: ImportKind) {
+/** `by`: for imports whose rows belong to companies, only the person who uploaded the file sees it. */
+export async function getBatch(db: Db, id: string, kind: ImportKind, by?: string) {
   const who = alias(users, "who");
   const [b] = await db.select({ b: importBatches, by: who.fullName }).from(importBatches).leftJoin(who, eq(who.id, importBatches.createdBy))
-    .where(and(eq(importBatches.id, id), eq(importBatches.kind, kind)));
+    .where(and(eq(importBatches.id, id), eq(importBatches.kind, kind), by ? eq(importBatches.createdBy, by) : undefined));
   if (!b) return null;
   const rows = b.b.rows as Planned[];
   const count = (a: Planned["action"]) => rows.filter((r) => r.action === a).length;
@@ -80,23 +84,23 @@ export async function getBatch(db: Db, id: string, kind: ImportKind) {
     result: b.b.result as { created: number; updated: number; unchanged: number; skipped: number } | null };
 }
 
-export async function listBatches(db: Db, kind: ImportKind) {
+export async function listBatches(db: Db, kind: ImportKind, by?: string) {
   const who = alias(users, "who");
   return db.select({ id: importBatches.id, fileName: importBatches.fileName, status: importBatches.status, createdAt: importBatches.createdAt, by: who.fullName, result: importBatches.result })
     .from(importBatches).leftJoin(who, eq(who.id, importBatches.createdBy))
-    .where(eq(importBatches.kind, kind)).orderBy(desc(importBatches.createdAt)).limit(20);
+    .where(and(eq(importBatches.kind, kind), by ? eq(importBatches.createdBy, by) : undefined)).orderBy(desc(importBatches.createdAt)).limit(20);
 }
 
 /**
  * Plans again against the data as it is now and writes every row that is still fine, all in one transaction.
  * Rows that have become errors since the preview are skipped and counted.
  */
-export async function applyBatch(db: Db, actorId: string, spec: ImportSpec, id: string) {
+export async function applyBatch(db: Db, actorId: string, spec: ImportSpec, id: string, ctx: ImportCtx = {}) {
   return withActor(db, { userId: actorId }, async (tx) => {
     const [b] = await tx.select().from(importBatches).where(and(eq(importBatches.id, id), eq(importBatches.kind, spec.kind))).for("update");
-    if (!b) throw new UserError("error.not_found");
+    if (!b || (ctx.companyIds && b.createdBy !== actorId)) throw new UserError("error.not_found");
     if (b.status !== "preview") throw new UserError("io.batch_done");
-    const planned = await spec.plan(tx, (b.rows as Planned[]).map((r) => ({ line: r.line, values: r.values })));
+    const planned = await spec.plan(tx, (b.rows as Planned[]).map((r) => ({ line: r.line, values: r.values })), ctx);
     const result = { created: 0, updated: 0, unchanged: 0, skipped: 0 };
     for (const r of planned) {
       if (r.action === "error") { result.skipped++; continue; }
@@ -109,10 +113,10 @@ export async function applyBatch(db: Db, actorId: string, spec: ImportSpec, id: 
   });
 }
 
-export async function discardBatch(db: Db, actorId: string, kind: ImportKind, id: string) {
+export async function discardBatch(db: Db, actorId: string, kind: ImportKind, id: string, ctx: ImportCtx = {}) {
   await withActor(db, { userId: actorId }, async (tx) => {
     const [b] = await tx.select().from(importBatches).where(and(eq(importBatches.id, id), eq(importBatches.kind, kind)));
-    if (!b) throw new UserError("error.not_found");
+    if (!b || (ctx.companyIds && b.createdBy !== actorId)) throw new UserError("error.not_found");
     if (b.status !== "preview") throw new UserError("io.batch_done");
     await tx.update(importBatches).set({ status: "discarded" }).where(eq(importBatches.id, id));
   });

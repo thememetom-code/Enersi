@@ -71,26 +71,39 @@ export async function readSheet(buf: Buffer, fileName: string): Promise<unknown[
   throw new UserError("io.bad_file");
 }
 
+export type Sheet<R = never> = { name: string; columns: Column<R>[]; rows: R[] };
+
 export async function writeXlsx<R>(sheet: string, columns: Column<R>[], rows: R[]): Promise<Buffer> {
+  return writeWorkbook([{ name: sheet, columns, rows }] as unknown as Sheet<never>[]);
+}
+
+/** One workbook with a sheet for each list: bold frozen headings, filters on, money and dates formatted. */
+export async function writeWorkbook(sheets: Sheet<never>[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "ENERSI";
-  const ws = wb.addWorksheet(sheet.slice(0, 31), { views: [{ state: "frozen", ySplit: 1 }] });
-  ws.columns = columns.map((c) => ({ header: c.heading, width: c.width ?? Math.max(12, Math.min(48, c.heading.length + 4)) }));
-  ws.getRow(1).font = { bold: true };
-  for (const r of rows) {
-    ws.addRow(columns.map((c) => {
-      const v = c.value(r);
-      if (v === null || v === undefined) return null;
-      if (c.kind === "money" || c.kind === "number") return typeof v === "number" ? v : Number(v);
-      if (c.kind === "date" && typeof v === "string") return new Date(`${v}T00:00:00Z`);
-      return v;
-    }));
+  const used = new Set<string>();
+  for (const sh of sheets as unknown as Sheet<unknown>[]) {
+    let name = sh.name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Sheet";
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${sh.name.slice(0, 28)} ${i}`;
+    used.add(name.toLowerCase());
+    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
+    ws.columns = sh.columns.map((c) => ({ header: c.heading, width: c.width ?? Math.max(12, Math.min(48, c.heading.length + 4)) }));
+    ws.getRow(1).font = { bold: true };
+    for (const r of sh.rows) {
+      ws.addRow(sh.columns.map((c) => {
+        const v = c.value(r);
+        if (v === null || v === undefined) return null;
+        if (c.kind === "money" || c.kind === "number") return typeof v === "number" ? v : Number(v);
+        if (c.kind === "date" && typeof v === "string") return new Date(`${v}T00:00:00Z`);
+        return v;
+      }));
+    }
+    sh.columns.forEach((c, i) => {
+      if (c.kind === "money") ws.getColumn(i + 1).numFmt = "#,##0.00";
+      if (c.kind === "date") ws.getColumn(i + 1).numFmt = "dd.mm.yyyy";
+    });
+    if (sh.rows.length > 0) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sh.columns.length } };
   }
-  columns.forEach((c, i) => {
-    if (c.kind === "money") ws.getColumn(i + 1).numFmt = "#,##0.00";
-    if (c.kind === "date") ws.getColumn(i + 1).numFmt = "dd.mm.yyyy";
-  });
-  if (rows.length > 0) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

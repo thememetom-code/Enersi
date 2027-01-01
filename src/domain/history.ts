@@ -16,13 +16,28 @@ export type HistoryEntry = {
   summary: string | null;
 };
 
-export type HistoryFilter = { table?: string; recordId?: string; actor?: string; from?: string; to?: string; origin?: "new" | "old"; page?: number };
+export type HistoryFilter = { table?: string; recordId?: string; actor?: string; from?: string; to?: string; origin?: "new" | "old"; action?: string; page?: number };
+
+export const HISTORY_ACTIONS = ["create", "update", "archive", "restore"] as const;
+
+/** The filter as it stands in the address (the page and its export read it the same way). */
+export function historyFilter(sp: Record<string, string | undefined>): HistoryFilter {
+  return {
+    table: sp.table, recordId: sp.record, actor: sp.actor, from: sp.from, to: sp.to,
+    origin: sp.origin === "new" || sp.origin === "old" ? sp.origin : undefined,
+    action: (HISTORY_ACTIONS as readonly string[]).includes(sp.action ?? "") ? sp.action : undefined,
+    page: Number(sp.page) || 1,
+  };
+}
+
+/** The most rows one history export gives. */
+export const MAX_HISTORY_EXPORT = 50_000;
 
 /**
  * New-app changes and the old app's change records on one list, newest first.
  * Filters: record (table + id), person (name contains), dates (Tashkent days, inclusive).
  */
-export async function queryHistory(db: Db, f: HistoryFilter): Promise<{ rows: HistoryEntry[]; page: number; hasMore: boolean }> {
+export async function queryHistory(db: Db, f: HistoryFilter, opts: { all?: boolean } = {}): Promise<{ rows: HistoryEntry[]; page: number; hasMore: boolean }> {
   const page = Math.max(1, f.page ?? 1);
   const actor = f.actor?.trim() ? `%${f.actor.trim()}%` : null;
   const from = f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from) ? f.from : null;
@@ -31,6 +46,9 @@ export async function queryHistory(db: Db, f: HistoryFilter): Promise<{ rows: Hi
   const record = f.recordId?.trim() || null;
   const includeNew = f.origin !== "old";
   const includeOld = f.origin !== "new";
+  const action = f.action ?? null;
+  const limit = opts.all ? MAX_HISTORY_EXPORT : PAGE_SIZE + 1;
+  const offset = opts.all ? 0 : (page - 1) * PAGE_SIZE;
 
   const result = await db.execute(sql`
     select * from (
@@ -40,6 +58,7 @@ export async function queryHistory(db: Db, f: HistoryFilter): Promise<{ rows: Hi
       where ${includeNew}
         and (${table}::text is null or c.table_name = ${table})
         and (${record}::text is null or c.record_id = ${record})
+        and (${action}::text is null or c.action = ${action})
         and (${actor}::text is null or u.full_name ilike ${actor})
         and (${from}::date is null or c.at >= (${from}::date)::timestamp at time zone 'Asia/Tashkent')
         and (${to}::date is null or c.at < (${to}::date + 1)::timestamp at time zone 'Asia/Tashkent')
@@ -49,12 +68,13 @@ export async function queryHistory(db: Db, f: HistoryFilter): Promise<{ rows: Hi
       where ${includeOld}
         and (${table}::text is null or l.entity = ${table})
         and (${record}::text is null or l.record_ref = ${record})
+        and (${action}::text is null or l.action = ${action})
         and (${actor}::text is null or coalesce(lu.name, l.user_name) ilike ${actor})
         and (${from}::date is null or l.at >= (${from}::date)::timestamp at time zone 'Asia/Tashkent')
         and (${to}::date is null or l.at < (${to}::date + 1)::timestamp at time zone 'Asia/Tashkent')
     ) h
     order by h.at desc nulls last, h.entry_id desc
-    limit ${PAGE_SIZE + 1} offset ${(page - 1) * PAGE_SIZE}
+    limit ${limit} offset ${offset}
   `);
   const rows = (result.rows as Record<string, unknown>[]).map((r) => ({
     origin: r.origin as "new" | "old",
@@ -68,5 +88,6 @@ export async function queryHistory(db: Db, f: HistoryFilter): Promise<{ rows: Hi
     changes: (r.changes as HistoryEntry["changes"]) ?? null,
     summary: (r.summary as string) ?? null,
   }));
+  if (opts.all) return { rows, page: 1, hasMore: false };
   return { rows: rows.slice(0, PAGE_SIZE), page, hasMore: rows.length > PAGE_SIZE };
 }

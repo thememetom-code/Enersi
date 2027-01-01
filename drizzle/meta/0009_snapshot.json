@@ -1,5 +1,5 @@
 {
-  "id": "a746b3b9-681f-4a8d-b3c5-506978e586c4",
+  "id": "706aa515-2f05-40d7-baea-189f2fe4105f",
   "prevId": "7e268adc-9508-417e-af6d-5b130235e8a6",
   "version": "7",
   "dialect": "postgresql",
@@ -3878,7 +3878,7 @@
       "checkConstraints": {
         "import_batches_kind_ck": {
           "name": "import_batches_kind_ck",
-          "value": "\"core\".\"import_batches\".\"kind\" in ('partners','items')"
+          "value": "\"core\".\"import_batches\".\"kind\" in ('partners','items','projects')"
         },
         "import_batches_status_ck": {
           "name": "import_batches_status_ck",

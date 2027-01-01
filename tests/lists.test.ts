@@ -1,15 +1,20 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { categories, importBatches, items, partners } from "@/db/schema";
+import { categories, importBatches, items, partners, projects, signInEvents } from "@/db/schema";
 import { ITEM_LIST, createCategory, createItem, listItems } from "@/domain/catalog";
 import { applyBatch, createBatch, discardBatch, getBatch, readRows, yesNo } from "@/domain/imports/batch";
 import { itemImport } from "@/domain/imports/items";
+import { projectImport } from "@/domain/imports/projects";
+import { historyFilter, queryHistory } from "@/domain/history";
+import { PROJECT_LIST, listProjects } from "@/domain/projects";
+import { USER_LIST, listPeople } from "@/domain/users";
 import { PARTNER_FIELDS, partnerImport } from "@/domain/imports/partners";
 import { PARTNER_LIST, createPartner, listPartners } from "@/domain/partners";
 import { listHref, readList } from "@/lib/list";
-import { csvRows, readSheet, writeCsv, writeXlsx } from "@/lib/sheets";
+import { type Sheet, csvRows, readSheet, writeCsv, writeWorkbook, writeXlsx } from "@/lib/sheets";
 import { testDb } from "./db";
-import { makeUser } from "./helpers";
+import { companyId, makeUser } from "./helpers";
 
 const db = testDb();
 const tag = () => Math.random().toString(36).slice(2, 8);
@@ -138,5 +143,86 @@ describe("catalog list and import", () => {
     expect([ia!.name, ia!.categoryId]).toEqual([`Tovar ${k} A yangi nom`, cat]);
     const [f] = await db.select({ unit: items.baseUnit, cat: categories.name }).from(items).leftJoin(categories, eq(categories.id, items.categoryId)).where(eq(items.sku, `F-${k}`));
     expect(f).toEqual({ unit: "pcs", cat: `Kat ${k}` });
+  });
+});
+
+describe("project list and import", () => {
+  it("filters by head and kind, and fills in project fields only where the person has the right", async () => {
+    const enersi = await companyId(db, "enersi"), mf = await companyId(db, "metal-flow");
+    const k = tag();
+    const me = await makeUser(db, [{ company: "enersi", role: "owner" }], `Rahbar ${k}`);
+    const other = await makeUser(db, [{ company: "metal-flow", role: "owner" }], `Boshqa ${k}`);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.source', 'system', true)`);
+      await tx.insert(projects).values([
+        { companyId: enersi, name: `Loyiha ${k} A` },
+        { companyId: enersi, name: `Loyiha ${k} B`, kind: "production", headUserId: me.id },
+        { companyId: mf, name: `Loyiha ${k} C` },
+      ]);
+    });
+    const base = readList({ q: `Loyiha ${k}` }, PROJECT_LIST);
+    expect((await listProjects(db, [enersi, mf], { ...base, f: { head: "none" } })).rows.map((p) => p.name)).toEqual([`Loyiha ${k} A`, `Loyiha ${k} C`]);
+    expect((await listProjects(db, [enersi, mf], { ...base, f: { kind: "production" } })).rows.map((p) => p.name)).toEqual([`Loyiha ${k} B`]);
+    expect((await listProjects(db, [enersi], base)).total).toBe(2);
+
+    const ctx = { companyIds: [enersi] };
+    const id = await createBatch(db, me.id, projectImport, csv([
+      "Номи;Компания;Тури;Лойиҳа раҳбари;Вилоят;Объект манзили",
+      `Loyiha ${k} A;;Монтаж;${me.email};Тошкент шаҳри;Чилонзор 5`, // all filled in
+      `Loyiha ${k} B;;;;;`,                                         // nothing to change
+      `Loyiha ${k} C;;Монтаж;;;`,                                   // another company: not found for this person
+      `Loyiha ${k} A;;;;;`,                                         // repeated
+      `Loyiha ${k} B;;дўкон;Boshqa ${k};Марс;`,                     // bad kind, head without a role here, no such region
+    ]), ctx);
+    const b = (await getBatch(db, id, "projects", me.id))!;
+    expect(b.rows.map((r) => [r.action, r.errors.map((e) => e.key)])).toEqual([
+      ["update", []], ["unchanged", []], ["error", ["io.pr.not_found"]], ["error", ["io.repeated"]], ["error", ["io.pr.kind", "io.pr.head_company", "io.pr.no_region"]],
+    ]);
+    expect(b.rows[0]!.changes!.map((c) => [c.field, c.new])).toEqual([["kind", "Монтаж"], ["headUserId", `Rahbar ${k}`], ["regionId", "Тошкент шаҳри"], ["siteAddress", "Чилонзор 5"]]);
+    // Someone else can't see or apply this person's project import.
+    expect(await getBatch(db, id, "projects", other.id)).toBeNull();
+    await expect(applyBatch(db, other.id, projectImport, id, { companyIds: [mf] })).rejects.toMatchObject({ key: "error.not_found" });
+    expect(await applyBatch(db, me.id, projectImport, id, ctx)).toEqual({ created: 0, updated: 1, unchanged: 1, skipped: 3 });
+    const [a] = await db.select().from(projects).where(eq(projects.name, `Loyiha ${k} A`));
+    expect([a!.kind, a!.headUserId, a!.siteAddress]).toEqual(["installation", me.id, "Чилонзор 5"]);
+  });
+});
+
+describe("people, history and several-sheet exports", () => {
+  it("filters people by role and 2FA, with no secrets in the rows", async () => {
+    const k = tag();
+    const u = await makeUser(db, [{ company: "metal-flow", role: "cashier" }], `Kassir ${k}`);
+    const rows = await listPeople(db, readList({ q: `Kassir ${k}`, role: "cashier", code: "off" }, USER_LIST));
+    expect(rows.map((r) => r.id)).toEqual([u.id]);
+    expect(Object.keys(rows[0]!)).not.toContain("passwordHash");
+    expect(Object.keys(rows[0]!)).not.toContain("totpSecret");
+    expect(await listPeople(db, readList({ q: `Kassir ${k}`, role: "owner" }, USER_LIST))).toEqual([]);
+    // Last sign-in comes from that person's own successful sign-ins, not anyone else's.
+    expect(rows[0]!.lastSignIn).toBeNull();
+    await db.insert(signInEvents).values([
+      { userId: u.id, identifier: u.email!, success: true, reason: "ok", at: new Date("2026-12-30T08:00:00Z") },
+      { userId: u.id, identifier: u.email!, success: false, reason: "bad_password", at: new Date("2026-12-31T08:00:00Z") },
+    ]);
+    const [again] = await listPeople(db, readList({ q: `Kassir ${k}` }, USER_LIST));
+    expect(again!.lastSignIn).toEqual(new Date("2026-12-30T08:00:00Z"));
+  });
+
+  it("filters history by kind of change, and export mode returns every row", async () => {
+    const u = await makeUser(db, [{ company: "enersi", role: "owner" }]);
+    const p = await createPartner(db, u.id, { name: `Tarix ${tag()}`, isCustomer: true, isSupplier: false });
+    const f = historyFilter({ table: "partners", record: p, action: "create" });
+    const { rows } = await queryHistory(db, f, { all: true });
+    expect(rows.map((r) => r.action)).toEqual(["create"]);
+    expect((await queryHistory(db, historyFilter({ table: "partners", record: p, action: "update" }))).rows).toEqual([]);
+    expect(historyFilter({ action: "drop" }).action).toBeUndefined();
+  });
+
+  it("writes a workbook with one sheet per table", async () => {
+    const buf = await writeWorkbook([
+      { name: "Бир", columns: [{ heading: "A", value: (r: { a: string }) => r.a }], rows: [{ a: "x" }] },
+      { name: "Бир", columns: [{ heading: "B", value: (r: { b: number }) => r.b, kind: "number" }], rows: [{ b: 2 }] },
+    ] as unknown as Sheet<never>[]);
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => [w.name, w.getCell("A2").value])).toEqual([["Бир", "x"], ["Бир 2", 2]]);
   });
 });

@@ -4,7 +4,8 @@ import { cashAccounts, cashEntryTypes, costCentres, projects, roles } from "@/db
 import { createItem, getItem, updateItem } from "@/domain/catalog";
 import { UserError } from "@/domain/errors";
 import { createCostCentre, createEntryType, listCostCentres, listSharedAccounts, setAccountCompanies, setCostCentreArchived, updateEntryType } from "@/domain/lists";
-import { countProjectsWithoutHead, getProject, listProjects, updateProject } from "@/domain/projects";
+import { PROJECT_LIST, countProjectsWithoutHead, getProject, listProjects, updateProject } from "@/domain/projects";
+import { readList } from "@/lib/list";
 import { testDb } from "./db";
 import { companyId, makeUser } from "./helpers";
 
@@ -68,9 +69,9 @@ describe("projects", () => {
     expect(await getProject(db, p!.id)).toMatchObject({ kind: "installation", headUserId: owner.id, siteAddress: "Зомин", managerName: null });
     expect(await countProjectsWithoutHead(db, [enersi])).toBe(before - 1);
     await expect(updateProject(db, owner.id, p!.id, { kind: "shop" })).rejects.toBeInstanceOf(UserError);
-    const res = await listProjects(db, [enersi], { q: "Зомин Сифат тест" });
+    const res = await listProjects(db, [enersi], readList({ q: "Зомин Сифат тест" }, PROJECT_LIST));
     expect(res.rows[0]).toMatchObject({ headName: owner.fullName, active: true });
-    expect((await listProjects(db, [], {})).rows).toEqual([]);
+    expect((await listProjects(db, [], readList({}, PROJECT_LIST))).rows).toEqual([]);
     await expect(db.execute(sql`update core.projects set kind = 'shop' where id = ${p!.id}`)).rejects.toThrow();
   });
 });

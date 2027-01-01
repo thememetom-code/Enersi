@@ -6,9 +6,10 @@ import { getDb } from "@/db/client";
 import { importRuns } from "@/db/schema";
 import { formatDateTime } from "@/lib/format";
 import { requirePage } from "@/server/auth";
-import { RunReport, STATUS_TONE } from "./report";
+import { readList } from "@/lib/list";
+import { FINDING_LIST, RunReport, STATUS_TONE } from "./report";
 
-export default async function ImportsPage() {
+export default async function ImportsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const c = await requirePage("imports");
   const { t } = c;
   const runs = await getDb().select().from(importRuns).orderBy(desc(importRuns.startedAt)).limit(30);
@@ -16,7 +17,7 @@ export default async function ImportsPage() {
   return (
     <Shell c={c} active="/imports">
       <PageHeader title={t("imports.title")} subtitle={t("imports.subtitle")} />
-      {latest ? <RunReport t={t} run={latest} /> : <Card><Empty>{t("imports.none")}</Empty></Card>}
+      {latest ? <RunReport t={t} run={latest} base="/imports" state={readList(await searchParams, FINDING_LIST)} /> : <Card><Empty>{t("imports.none")}</Empty></Card>}
       {runs.length > 0 && (
         <Card title={t("imports.runs")} flush>
           <TableWrap minWidth={640}>
