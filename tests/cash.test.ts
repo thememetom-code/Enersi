@@ -4,8 +4,9 @@ import { withActor } from "@/db/client";
 import { approvalRules, cashAccountCompanies, cashAccounts, cashEntries, cashEntryTypes, costCentres, partners, projects } from "@/db/schema";
 import {
   approveEntry, balanceOf, cancelEntry, closeDay, createEntry, createTransfer, getEntry, ledger, listAccounts, listCloses, money,
-  projectBalances, reopenDay, sumMoney, today,
+  reopenDay, sumMoney, today,
 } from "@/domain/cash";
+import { listBalances } from "@/domain/balances";
 import { UserError } from "@/domain/errors";
 import {
   addOfficialEntry, cancelOfficial, gapTotals, gaps, linkUnmatched, markNotOfficial, markOfficialOnly, postToOfficial, setDocumentsStatus,
@@ -68,8 +69,8 @@ describe("cash ledger", () => {
     const l = await ledger(db, s.kassa.id, D(-1), D(0));
     expect(l.opening).toBe("1000.00");
     expect(l.rows.map((r) => r.balanceAfter)).toEqual(["850.00"]);
-    const pb = (await projectBalances(db, [s.enersi])).find((p) => p.projectId === s.project.id)!;
-    expect(pb).toMatchObject({ received: "1000.00", paid: "150.00", balance: "850.00" });
+    const pb = (await listBalances(db, [s.enersi])).find((p) => p.key === `p:${s.project.id}`)!;
+    expect(pb).toMatchObject({ kind: "project", received: "1000.00", paid: "150.00", balance: "850.00" });
   });
 
   it("asks every cost for a destination the entry type allows, and 'other' for a comment", async () => {

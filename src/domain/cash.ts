@@ -6,11 +6,12 @@ import {
   CASH_KINDS, type CashKind, approvalRules, cashAccountCompanies, cashAccounts, cashDayCloses, cashEntries, cashEntryTypes,
   companies, costCentres, partners, projects, users,
 } from "@/db/schema";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
+import { holderBalance } from "./balances";
 import { UserError } from "./errors";
 
 /** Kinds a person enters one by one; transfers are entered as one document with two sides. */
-export const SINGLE_KINDS = CASH_KINDS.filter((k) => k !== "transfer_in" && k !== "transfer_out");
+export const SINGLE_KINDS = CASH_KINDS.filter((k) => k !== "transfer_in" && k !== "transfer_out" && k !== "opening");
 /** Entries that count in a balance: approved ones, and cancelled ones (whose reversal cancels them out). */
 const COUNTS = sql`${cashEntries.status} in ('approved','cancelled')`;
 
@@ -251,7 +252,25 @@ export async function approveEntry(db: Db, actorId: string, id: string) {
     }
     await tx.update(cashEntries).set({ status: "approved", approvedBy: actorId, approvedAt: new Date() })
       .where(inArray(cashEntries.id, sides.map((e) => e.id)));
+    // A payment may not take a project or the workshop below zero: the money has to come from a loan first.
+    for (const e of sides) {
+      if (!e.signedAmount.startsWith("-") || (!e.projectId && !e.costCentreId)) continue;
+      const holder = await holderOf(tx, e.projectId, e.costCentreId);
+      if (!holder) continue;
+      const left = await holderBalance(tx, holder.holder);
+      if (left.startsWith("-")) throw new UserError("cash.project_short", { name: holder.name, short: formatMoney(left.slice(1)) });
+    }
   });
+}
+
+/** The project or workshop an entry is booked to; other cost centres are the company's shared money. */
+async function holderOf(db: DbOrTx, projectId: string | null, costCentreId: string | null) {
+  if (projectId) {
+    const [p] = await db.select().from(projects).where(eq(projects.id, projectId));
+    return p ? { name: p.name, holder: { companyId: p.companyId, projectId: p.id, costCentreId: null } } : null;
+  }
+  const [cc] = await db.select().from(costCentres).where(eq(costCentres.id, costCentreId!));
+  return cc?.kind === "workshop" ? { name: cc.name, holder: { companyId: cc.companyId, projectId: null, costCentreId: cc.id } } : null;
 }
 
 /**
@@ -323,29 +342,6 @@ export async function listCloses(db: Db, accountId: string, limit = 30) {
     .leftJoin(closer, eq(closer.id, cashDayCloses.closedBy)).leftJoin(reopener, eq(reopener.id, cashDayCloses.reopenedBy))
     .where(eq(cashDayCloses.cashAccountId, accountId)).orderBy(desc(cashDayCloses.day), desc(cashDayCloses.createdAt)).limit(limit);
   return rows.map((r) => ({ ...r.c, closedByName: r.closedByName, reopenedByName: r.reopenedByName }));
-}
-
-// ---- Project balances ----
-
-/**
- * Each project's money so far: received, paid out, and the balance. Projects get balances, not cash boxes;
- * where the money sits is the accounts' business.
- */
-export async function projectBalances(db: Db, companyIds: string[]) {
-  if (companyIds.length === 0) return [];
-  const rows = await db.select({
-    projectId: projects.id, name: projects.name, companyName: sql<string>`coalesce(${companies.shortName}, ${companies.name})`,
-    received: sql<string>`coalesce(sum(greatest(${cashEntries.signedAmount}, 0)), 0)::numeric(20,2)::text`,
-    paid: sql<string>`coalesce(sum(greatest(-${cashEntries.signedAmount}, 0)), 0)::numeric(20,2)::text`,
-    balance: sql<string>`coalesce(sum(${cashEntries.signedAmount}), 0)::numeric(20,2)::text`,
-  })
-    .from(cashEntries)
-    .innerJoin(projects, eq(projects.id, cashEntries.projectId))
-    .innerJoin(companies, eq(companies.id, projects.companyId))
-    .where(and(COUNTS, inArray(projects.companyId, companyIds)))
-    .groupBy(projects.id, projects.name, companies.shortName, companies.name)
-    .orderBy(asc(projects.name));
-  return rows;
 }
 
 /** Choices for the entry form. */

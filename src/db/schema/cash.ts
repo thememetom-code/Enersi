@@ -10,10 +10,11 @@ import { cashAccounts, cashEntryTypes, costCentres, partners, projects } from ".
  * customer and supplier payments a partner, expense and other income a type, a transfer the other account.
  */
 export const CASH_KINDS = [
-  "customer_in", "supplier_out", "expense", "salary", "transfer_in", "transfer_out", "founder_in", "founder_out", "other_income",
+  "customer_in", "supplier_out", "expense", "salary", "transfer_in", "transfer_out", "founder_in", "founder_out", "other_income", "opening",
 ] as const;
 export type CashKind = (typeof CASH_KINDS)[number];
-export const INCOMING_KINDS: readonly CashKind[] = ["customer_in", "transfer_in", "founder_in", "other_income"];
+/** `opening`: the money in the account on the day the new app takes over; one per account and company. */
+export const INCOMING_KINDS: readonly CashKind[] = ["customer_in", "transfer_in", "founder_in", "other_income", "opening"];
 
 export const ENTRY_STATUSES = ["draft", "approved", "cancelled"] as const;
 
@@ -88,6 +89,7 @@ export const cashEntries = core.table(
     index("cash_entries_project_ix").on(t.projectId),
     index("cash_entries_official_ix").on(t.officialStatus),
     uniqueIndex("cash_entries_one_reversal_ux").on(t.reversalOfId),
+    uniqueIndex("cash_entries_one_opening_ux").on(t.cashAccountId, t.companyId).where(sql`${t.kind} = 'opening' and ${t.status} <> 'cancelled'`),
   ],
 );
 
@@ -168,5 +170,74 @@ export const officialLinks = core.table(
     check("official_links_amount_ck", sql`${t.amount} > 0`),
     uniqueIndex("official_links_pair_ux").on(t.officialEntryId, t.cashEntryId),
     index("official_links_cash_ix").on(t.cashEntryId),
+  ],
+);
+
+/**
+ * Money between balances: projects, the workshop (a workshop cost centre) and each company's shared money.
+ * Nothing moves physically; the record is the loan. A side with neither project nor cost centre is the
+ * company's shared money.
+ * loan: needs a due date, a head's approval, and the lender's balance to cover it.
+ * opening: a balance on the day the new app takes over, moved from (or to) the company's shared money.
+ */
+export const LOAN_KINDS = ["loan", "opening"] as const;
+export const projectLoans = core.table(
+  "project_loans",
+  {
+    id: id(),
+    kind: text("kind", { enum: LOAN_KINDS }).notNull().default("loan"),
+    loanDate: date("loan_date").notNull(),
+    lenderCompanyId: uuid("lender_company_id").notNull().references(() => companies.id),
+    lenderProjectId: uuid("lender_project_id").references(() => projects.id),
+    lenderCostCentreId: uuid("lender_cost_centre_id").references(() => costCentres.id),
+    borrowerCompanyId: uuid("borrower_company_id").notNull().references(() => companies.id),
+    borrowerProjectId: uuid("borrower_project_id").references(() => projects.id),
+    borrowerCostCentreId: uuid("borrower_cost_centre_id").references(() => costCentres.id),
+    amount: numeric("amount", MONEY).notNull(),
+    dueDate: date("due_date"),
+    reason: text("reason"),
+    status: text("status", { enum: ENTRY_STATUSES }).notNull().default("draft"),
+    createdBy: uuid("created_by").references(() => users.id),
+    approvedBy: uuid("approved_by").references(() => users.id),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    cancelledBy: uuid("cancelled_by").references(() => users.id),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+    ...stamps,
+  },
+  (t) => [
+    check("project_loans_amount_ck", sql`${t.amount} > 0`),
+    check("project_loans_kind_ck", sql`${t.kind} in (${inList(LOAN_KINDS)})`),
+    check("project_loans_status_ck", sql`${t.status} in (${inList(ENTRY_STATUSES)})`),
+    check("project_loans_lender_one_ck", sql`${t.lenderProjectId} is null or ${t.lenderCostCentreId} is null`),
+    check("project_loans_borrower_one_ck", sql`${t.borrowerProjectId} is null or ${t.borrowerCostCentreId} is null`),
+    check("project_loans_sides_ck", sql`(${t.lenderCompanyId}, ${t.lenderProjectId}, ${t.lenderCostCentreId}) is distinct from (${t.borrowerCompanyId}, ${t.borrowerProjectId}, ${t.borrowerCostCentreId})`),
+    check("project_loans_due_ck", sql`${t.kind} <> 'loan' or (${t.dueDate} is not null and ${t.dueDate} >= ${t.loanDate})`),
+    check("project_loans_cancel_ck", sql`${t.status} <> 'cancelled' or coalesce(btrim(${t.cancelReason}), '') <> ''`),
+    index("project_loans_lender_ix").on(t.lenderProjectId),
+    index("project_loans_borrower_ix").on(t.borrowerProjectId),
+  ],
+);
+
+/** Repaying a loan is its own record; a loan is never changed to show it. */
+export const projectLoanRepayments = core.table(
+  "project_loan_repayments",
+  {
+    id: id(),
+    loanId: uuid("loan_id").notNull().references(() => projectLoans.id),
+    repaidOn: date("repaid_on").notNull(),
+    amount: numeric("amount", MONEY).notNull(),
+    status: text("status", { enum: ["approved", "cancelled"] }).notNull().default("approved"),
+    createdBy: uuid("created_by").references(() => users.id),
+    cancelledBy: uuid("cancelled_by").references(() => users.id),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+    ...stamps,
+  },
+  (t) => [
+    check("project_loan_repayments_amount_ck", sql`${t.amount} > 0`),
+    check("project_loan_repayments_status_ck", sql`${t.status} in ('approved','cancelled')`),
+    check("project_loan_repayments_cancel_ck", sql`${t.status} <> 'cancelled' or coalesce(btrim(${t.cancelReason}), '') <> ''`),
+    index("project_loan_repayments_loan_ix").on(t.loanId),
   ],
 );

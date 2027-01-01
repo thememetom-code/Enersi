@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Shell } from "@/components/shell";
-import { Badge, Card, Empty, Flash, PageHeader, TableWrap } from "@/components/ui";
+import { Badge, Card, Empty, Flash, LinkButton, PageHeader, TableWrap } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { visibleCompanyIds } from "@/domain/access/access";
-import { listAccounts, projectBalances } from "@/domain/cash";
+import { listBalances } from "@/domain/balances";
+import { listAccounts } from "@/domain/cash";
 import { formatDate, formatMoney } from "@/lib/format";
 import { requirePage } from "@/server/auth";
 import { flashFrom } from "@/server/forms";
@@ -15,11 +16,12 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const { t } = c;
   const db = getDb();
   const ids = visibleCompanyIds(c.access, "cash");
-  const [accounts, projects] = await Promise.all([listAccounts(db, ids), projectBalances(db, ids)]);
+  const [accounts, balances] = await Promise.all([listAccounts(db, ids), listBalances(db, ids)]);
 
   return (
     <Shell c={c} active="/cash">
-      <PageHeader title={t("cash.title")} subtitle={t("cash.subtitle")} />
+      <PageHeader title={t("cash.title")} subtitle={t("cash.subtitle")}
+        actions={<><LinkButton href="/cash/loans">{t("nav.loans")}</LinkButton><LinkButton href="/cash/openings">{t("nav.openings")}</LinkButton></>} />
       <Flash {...flashFrom(t as never, await searchParams)} />
       <p role="note" className="m-0 px-4 py-3 rounded-xl bg-warn-soft border border-warn-line text-sm text-warn font-medium">{t("cash.not_live")}</p>
 
@@ -56,22 +58,29 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
         )}
       </Card>
 
-      <Card title={t("cash.projects")} flush>
-        <p className="m-0 px-5 pt-4 text-sm text-ink-2">{t("cash.projects_hint")}</p>
-        {projects.length === 0 ? <Empty>{t("common.empty")}</Empty> : (
-          <TableWrap minWidth={640}>
+      <Card title={t("cash.balances")} flush>
+        <p className="m-0 px-5 pt-4 text-sm text-ink-2">{t("cash.balances_hint")}</p>
+        {balances.length === 0 ? <Empty>{t("common.empty")}</Empty> : (
+          <TableWrap minWidth={900}>
             <thead><tr>
-              <th scope="col">{t("cash.project")}</th><th scope="col">{t("common.company")}</th>
-              <th scope="col" className="text-right">{t("cash.received")}</th><th scope="col" className="text-right">{t("cash.paid")}</th><th scope="col" className="text-right">{t("cash.balance")}</th>
+              <th scope="col">{t("common.name")}</th><th scope="col">{t("common.company")}</th>
+              <th scope="col" className="text-right">{t("cash.opening_col")}</th><th scope="col" className="text-right">{t("cash.received")}</th>
+              <th scope="col" className="text-right">{t("cash.paid")}</th><th scope="col" className="text-right">{t("cash.loans_col")}</th>
+              <th scope="col" className="text-right">{t("cash.balance")}</th>
             </tr></thead>
             <tbody>
-              {projects.map((p) => (
-                <tr key={p.projectId}>
-                  <th scope="row"><Link href={`/projects/${p.projectId}`}>{p.name}</Link></th>
-                  <td>{p.companyName}</td>
-                  <td className="text-right tabular-nums">{formatMoney(p.received)}</td>
-                  <td className="text-right tabular-nums">{formatMoney(p.paid)}</td>
-                  <td className={`text-right tabular-nums font-semibold ${neg(p.balance) ? "text-bad" : ""}`}>{formatMoney(p.balance)}</td>
+              {balances.map((b) => (
+                <tr key={b.key}>
+                  <th scope="row">
+                    {b.kind === "project" ? <Link href={`/projects/${b.holder.projectId}`}>{b.name}</Link> : b.name}{" "}
+                    <Badge tone={b.kind === "shared" ? "gray" : b.kind === "workshop" ? "amber" : "green"}>{t(`cash.holder.${b.kind}` as never)}</Badge>
+                  </th>
+                  <td>{b.companyName}</td>
+                  <td className="text-right tabular-nums">{formatMoney(b.opening)}</td>
+                  <td className="text-right tabular-nums">{formatMoney(b.received)}</td>
+                  <td className="text-right tabular-nums">{formatMoney(b.paid)}</td>
+                  <td className="text-right tabular-nums">{formatMoney(b.loans)}</td>
+                  <td className={`text-right tabular-nums font-semibold ${neg(b.balance) ? "text-bad" : ""}`}>{formatMoney(b.balance)}</td>
                 </tr>
               ))}
             </tbody>

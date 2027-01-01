@@ -5,7 +5,7 @@ SELECT set_config('app.source', 'migration', true);
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['cash_entries', 'cash_day_closes', 'official_entries', 'official_links'] LOOP
+  FOREACH t IN ARRAY ARRAY['cash_entries', 'cash_day_closes', 'official_entries', 'official_links', 'project_loans', 'project_loan_repayments'] LOOP
     EXECUTE format('CREATE TRIGGER %I BEFORE DELETE ON core.%I FOR EACH ROW EXECUTE FUNCTION core.forbid_delete()', t || '_no_delete', t);
     EXECUTE format('CREATE TRIGGER %I BEFORE TRUNCATE ON core.%I FOR EACH STATEMENT EXECUTE FUNCTION core.forbid_delete()', t || '_no_truncate', t);
     EXECUTE format('CREATE TRIGGER %I BEFORE UPDATE ON core.%I FOR EACH ROW EXECUTE FUNCTION core.touch_updated_at()', t || '_touch', t);
@@ -105,6 +105,37 @@ END $$;
 --> statement-breakpoint
 CREATE TRIGGER official_links_guard BEFORE UPDATE ON core.official_links
   FOR EACH ROW EXECUTE FUNCTION core.official_link_guard();
+--> statement-breakpoint
+-- A loan's sides, amount and dates are fixed once approved; it is cancelled with a reason, never changed.
+-- A repayment is fixed; it is cancelled with a reason.
+CREATE OR REPLACE FUNCTION core.project_loan_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status <> 'draft' AND (
+     (NEW.kind, NEW.loan_date, NEW.lender_company_id, NEW.lender_project_id, NEW.lender_cost_centre_id,
+      NEW.borrower_company_id, NEW.borrower_project_id, NEW.borrower_cost_centre_id, NEW.amount, NEW.due_date)
+     IS DISTINCT FROM
+     (OLD.kind, OLD.loan_date, OLD.lender_company_id, OLD.lender_project_id, OLD.lender_cost_centre_id,
+      OLD.borrower_company_id, OLD.borrower_project_id, OLD.borrower_cost_centre_id, OLD.amount, OLD.due_date)
+     OR OLD.status = 'cancelled'
+     OR (NEW.status IS DISTINCT FROM OLD.status AND NEW.status <> 'cancelled')) THEN
+    RAISE EXCEPTION 'an approved loan is fixed; cancel it instead' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER project_loans_guard BEFORE UPDATE ON core.project_loans
+  FOR EACH ROW EXECUTE FUNCTION core.project_loan_guard();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION core.project_loan_repayment_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'cancelled' OR (NEW.loan_id, NEW.repaid_on, NEW.amount) IS DISTINCT FROM (OLD.loan_id, OLD.repaid_on, OLD.amount) THEN
+    RAISE EXCEPTION 'a loan repayment is fixed; cancel it instead' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER project_loan_repayments_guard BEFORE UPDATE ON core.project_loan_repayments
+  FOR EACH ROW EXECUTE FUNCTION core.project_loan_repayment_guard();
 --> statement-breakpoint
 -- Rights for the two new areas, from the plan's permissions table. All editable on the roles page.
 -- official: create = post entries, approve = official-only entries and cancelling.

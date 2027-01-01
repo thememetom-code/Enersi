@@ -1,5 +1,5 @@
 {
-  "id": "ec4f4e0b-ca3d-41b3-96b1-243c6c09a8b4",
+  "id": "727b4be7-88cd-4b23-a1af-42b04e9b80d0",
   "prevId": "750c5935-b6d8-49c1-bbc1-49e8657eed91",
   "version": "7",
   "dialect": "postgresql",
@@ -4119,7 +4119,7 @@
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "as": "case when kind in ('customer_in','transfer_in','founder_in','other_income') then amount else -amount end * case when reversal_of_id is null then 1 else -1 end",
+            "as": "case when kind in ('customer_in','transfer_in','founder_in','other_income','opening') then amount else -amount end * case when reversal_of_id is null then 1 else -1 end",
             "type": "stored"
           }
         },
@@ -4332,6 +4332,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "cash_entries_one_opening_ux": {
+          "name": "cash_entries_one_opening_ux",
+          "columns": [
+            {
+              "expression": "cash_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"core\".\"cash_entries\".\"kind\" = 'opening' and \"core\".\"cash_entries\".\"status\" <> 'cancelled'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -4522,7 +4544,7 @@
         },
         "cash_entries_kind_ck": {
           "name": "cash_entries_kind_ck",
-          "value": "\"core\".\"cash_entries\".\"kind\" in ('customer_in','supplier_out','expense','salary','transfer_in','transfer_out','founder_in','founder_out','other_income')"
+          "value": "\"core\".\"cash_entries\".\"kind\" in ('customer_in','supplier_out','expense','salary','transfer_in','transfer_out','founder_in','founder_out','other_income','opening')"
         },
         "cash_entries_status_ck": {
           "name": "cash_entries_status_ck",
@@ -4881,6 +4903,508 @@
         "official_links_amount_ck": {
           "name": "official_links_amount_ck",
           "value": "\"core\".\"official_links\".\"amount\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "core.project_loan_repayments": {
+      "name": "project_loan_repayments",
+      "schema": "core",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "loan_id": {
+          "name": "loan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repaid_on": {
+          "name": "repaid_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(20, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'approved'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_by": {
+          "name": "cancelled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "project_loan_repayments_loan_ix": {
+          "name": "project_loan_repayments_loan_ix",
+          "columns": [
+            {
+              "expression": "loan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "project_loan_repayments_loan_id_project_loans_id_fk": {
+          "name": "project_loan_repayments_loan_id_project_loans_id_fk",
+          "tableFrom": "project_loan_repayments",
+          "tableTo": "project_loans",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "loan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loan_repayments_created_by_users_id_fk": {
+          "name": "project_loan_repayments_created_by_users_id_fk",
+          "tableFrom": "project_loan_repayments",
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loan_repayments_cancelled_by_users_id_fk": {
+          "name": "project_loan_repayments_cancelled_by_users_id_fk",
+          "tableFrom": "project_loan_repayments",
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "cancelled_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "project_loan_repayments_amount_ck": {
+          "name": "project_loan_repayments_amount_ck",
+          "value": "\"core\".\"project_loan_repayments\".\"amount\" > 0"
+        },
+        "project_loan_repayments_status_ck": {
+          "name": "project_loan_repayments_status_ck",
+          "value": "\"core\".\"project_loan_repayments\".\"status\" in ('approved','cancelled')"
+        },
+        "project_loan_repayments_cancel_ck": {
+          "name": "project_loan_repayments_cancel_ck",
+          "value": "\"core\".\"project_loan_repayments\".\"status\" <> 'cancelled' or coalesce(btrim(\"core\".\"project_loan_repayments\".\"cancel_reason\"), '') <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "core.project_loans": {
+      "name": "project_loans",
+      "schema": "core",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'loan'"
+        },
+        "loan_date": {
+          "name": "loan_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lender_company_id": {
+          "name": "lender_company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lender_project_id": {
+          "name": "lender_project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lender_cost_centre_id": {
+          "name": "lender_cost_centre_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "borrower_company_id": {
+          "name": "borrower_company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "borrower_project_id": {
+          "name": "borrower_project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "borrower_cost_centre_id": {
+          "name": "borrower_cost_centre_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(20, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_by": {
+          "name": "approved_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_by": {
+          "name": "cancelled_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "project_loans_lender_ix": {
+          "name": "project_loans_lender_ix",
+          "columns": [
+            {
+              "expression": "lender_project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "project_loans_borrower_ix": {
+          "name": "project_loans_borrower_ix",
+          "columns": [
+            {
+              "expression": "borrower_project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "project_loans_lender_company_id_companies_id_fk": {
+          "name": "project_loans_lender_company_id_companies_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "companies",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "lender_company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_lender_project_id_projects_id_fk": {
+          "name": "project_loans_lender_project_id_projects_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "projects",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "lender_project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_lender_cost_centre_id_cost_centres_id_fk": {
+          "name": "project_loans_lender_cost_centre_id_cost_centres_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "cost_centres",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "lender_cost_centre_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_borrower_company_id_companies_id_fk": {
+          "name": "project_loans_borrower_company_id_companies_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "companies",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "borrower_company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_borrower_project_id_projects_id_fk": {
+          "name": "project_loans_borrower_project_id_projects_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "projects",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "borrower_project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_borrower_cost_centre_id_cost_centres_id_fk": {
+          "name": "project_loans_borrower_cost_centre_id_cost_centres_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "cost_centres",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "borrower_cost_centre_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_created_by_users_id_fk": {
+          "name": "project_loans_created_by_users_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_approved_by_users_id_fk": {
+          "name": "project_loans_approved_by_users_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "approved_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_loans_cancelled_by_users_id_fk": {
+          "name": "project_loans_cancelled_by_users_id_fk",
+          "tableFrom": "project_loans",
+          "tableTo": "users",
+          "schemaTo": "core",
+          "columnsFrom": [
+            "cancelled_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "project_loans_amount_ck": {
+          "name": "project_loans_amount_ck",
+          "value": "\"core\".\"project_loans\".\"amount\" > 0"
+        },
+        "project_loans_kind_ck": {
+          "name": "project_loans_kind_ck",
+          "value": "\"core\".\"project_loans\".\"kind\" in ('loan','opening')"
+        },
+        "project_loans_status_ck": {
+          "name": "project_loans_status_ck",
+          "value": "\"core\".\"project_loans\".\"status\" in ('draft','approved','cancelled')"
+        },
+        "project_loans_lender_one_ck": {
+          "name": "project_loans_lender_one_ck",
+          "value": "\"core\".\"project_loans\".\"lender_project_id\" is null or \"core\".\"project_loans\".\"lender_cost_centre_id\" is null"
+        },
+        "project_loans_borrower_one_ck": {
+          "name": "project_loans_borrower_one_ck",
+          "value": "\"core\".\"project_loans\".\"borrower_project_id\" is null or \"core\".\"project_loans\".\"borrower_cost_centre_id\" is null"
+        },
+        "project_loans_sides_ck": {
+          "name": "project_loans_sides_ck",
+          "value": "(\"core\".\"project_loans\".\"lender_company_id\", \"core\".\"project_loans\".\"lender_project_id\", \"core\".\"project_loans\".\"lender_cost_centre_id\") is distinct from (\"core\".\"project_loans\".\"borrower_company_id\", \"core\".\"project_loans\".\"borrower_project_id\", \"core\".\"project_loans\".\"borrower_cost_centre_id\")"
+        },
+        "project_loans_due_ck": {
+          "name": "project_loans_due_ck",
+          "value": "\"core\".\"project_loans\".\"kind\" <> 'loan' or (\"core\".\"project_loans\".\"due_date\" is not null and \"core\".\"project_loans\".\"due_date\" >= \"core\".\"project_loans\".\"loan_date\")"
+        },
+        "project_loans_cancel_ck": {
+          "name": "project_loans_cancel_ck",
+          "value": "\"core\".\"project_loans\".\"status\" <> 'cancelled' or coalesce(btrim(\"core\".\"project_loans\".\"cancel_reason\"), '') <> ''"
         }
       },
       "isRLSEnabled": false
